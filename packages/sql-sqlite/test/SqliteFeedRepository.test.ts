@@ -7,11 +7,14 @@ import {
   FeedRepository,
   StorageError,
 } from "@atomize/core";
+import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Effect, Option } from "effect";
+import { SqlClient } from "effect/sql";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   makeLocalFsEnclosureStorageLayer,
   makeSqliteLayer,
+  runMigrations,
 } from "../src/index.js";
 
 const runWithSqlite = <A, E>(
@@ -411,6 +414,202 @@ describe("SqliteFeedRepository", () => {
         expect(orphans.map((o) => o.publicId)).toEqual(["cascadeEnc"]);
       }),
     );
+  });
+
+  it("automatically forward-migrates a Kill the Newsletter SQLite database in place", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-ktn-mig-"));
+    const dbPath = path.join(tmpDir, "atomize.db");
+
+    try {
+      // Seed a legacy KTN v7 database using raw SqliteClient
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`PRAGMA user_version = 7`;
+          yield* sql`
+            CREATE TABLE "feeds" (
+              "id" integer primary key autoincrement,
+              "externalId" text not null unique,
+              "title" text not null,
+              "emailIcon" text null,
+              "icon" text null
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "feedEntries" (
+              "id" integer primary key autoincrement,
+              "externalId" text not null unique,
+              "feed" integer not null references "feeds",
+              "createdAt" text not null,
+              "title" text not null,
+              "content" text not null,
+              "author" text null
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "feedEntryEnclosures" (
+              "id" integer primary key autoincrement,
+              "externalId" text not null unique,
+              "type" text not null,
+              "length" integer not null,
+              "name" text not null
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "feedEntryEnclosureLinks" (
+              "id" integer primary key autoincrement,
+              "feedEntry" integer not null references "feedEntries",
+              "feedEntryEnclosure" integer not null references "feedEntryEnclosures"
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "feedWebSubSubscriptions" (
+              "id" integer primary key autoincrement,
+              "feed" integer not null references "feeds",
+              "createdAt" text not null,
+              "callback" text not null,
+              "secret" text null,
+              unique ("feed", "callback")
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "feedVisualizations" (
+              "id" integer primary key autoincrement,
+              "feed" integer not null references "feeds",
+              "createdAt" text not null
+            ) strict
+          `;
+          yield* sql`
+            CREATE TABLE "_backgroundJobs" (
+              "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+              "type" TEXT NOT NULL,
+              "startAt" TEXT NOT NULL,
+              "parameters" TEXT NOT NULL,
+              "startedAt" TEXT NULL,
+              "retries" INTEGER NULL
+            ) STRICT
+          `;
+
+          yield* sql`
+            INSERT INTO feeds (id, externalId, title, emailIcon, icon)
+            VALUES
+              (4, 'legacyfeed000000001', 'Example Maritime News', 'https://mail.example/favicon.ico', 'https://maritime.example/icon.png'),
+              (9, 'emptyfeed00000000000', 'Empty Feed', NULL, NULL)
+          `;
+          yield* sql`
+            INSERT INTO feedEntries (id, externalId, feed, createdAt, title, content, author)
+            VALUES
+              (101, 'entryolder0000000001', 4, '2025-05-10T17:25:34.132Z', 'Older Issue', '<p>Old</p>', 'editor@maritime.example'),
+              (102, 'entrynewer0000000002', 4, '2026-11-28T14:00:18.125Z', 'Newer Issue', '<p>New</p>', NULL)
+          `;
+          yield* sql`
+            INSERT INTO feedEntryEnclosures (id, externalId, type, length, name)
+            VALUES (55, 'encpublicid000000001', 'application/pdf', 2048, 'brief.pdf')
+          `;
+          yield* sql`
+            INSERT INTO feedEntryEnclosureLinks (id, feedEntry, feedEntryEnclosure)
+            VALUES (77, 102, 55)
+          `;
+          yield* sql`
+            INSERT INTO feedWebSubSubscriptions (id, feed, createdAt, callback, secret)
+            VALUES (12, 4, '2026-11-28T10:00:00.000Z', 'https://reader.example/websub', 'topsecret')
+          `;
+          yield* sql`
+            INSERT INTO feedVisualizations (feed, createdAt)
+            VALUES (4, '2026-11-28T16:00:00.000Z')
+          `;
+        }).pipe(Effect.provide(SqliteClient.layer({ filename: dbPath }))),
+      );
+
+      // Opening via makeSqliteLayer should automatically migrate and expose all data
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const repo = yield* FeedRepository;
+          const sql = yield* SqlClient.SqlClient;
+
+          // Legacy feed is reachable by both feedId and inboxId using original externalId
+          const byFeedId = Option.getOrThrow(
+            yield* repo.getFeedByFeedId("legacyfeed000000001"),
+          );
+          const byInboxId = Option.getOrThrow(
+            yield* repo.getFeedByInboxId("legacyfeed000000001"),
+          );
+          expect(byFeedId).toEqual(byInboxId);
+          expect(byFeedId.id).toBe(4);
+          expect(byFeedId.title).toBe("Example Maritime News");
+          expect(byFeedId.icon).toBe("https://maritime.example/icon.png");
+          expect(byFeedId.emailIcon).toBe("https://mail.example/favicon.ico");
+          expect(byFeedId.createdAt).toBe("2025-05-10T17:25:34.132Z");
+
+          // Empty feed gets a valid ISO createdAt fallback
+          const emptyFeed = Option.getOrThrow(
+            yield* repo.getFeedByFeedId("emptyfeed00000000000"),
+          );
+          expect(emptyFeed.id).toBe(9);
+          expect(Number.isNaN(Date.parse(emptyFeed.createdAt))).toBe(false);
+
+          // Entries & enclosures migrated with IDs preserved
+          const entries = yield* repo.listEntries(4);
+          expect(entries.map((e) => e.publicId)).toEqual([
+            "entrynewer0000000002",
+            "entryolder0000000001",
+          ]);
+          expect(entries[0]?.enclosures).toEqual([
+            {
+              id: 55,
+              publicId: "encpublicid000000001",
+              mimeType: "application/pdf",
+              length: 2048,
+              filename: "brief.pdf",
+            },
+          ]);
+          expect(entries[1]?.author).toBe("editor@maritime.example");
+          expect(entries[1]?.alternateFeedUrl).toBeNull();
+
+          // WebSub subscriptions migrated
+          const subs = yield* repo.listWebSubSubscriptions(4);
+          expect(subs).toEqual([
+            {
+              id: 12,
+              feedDbId: 4,
+              createdAt: "2026-11-28T10:00:00.000Z",
+              callback: "https://reader.example/websub",
+              secret: "topsecret",
+            },
+          ]);
+
+          // KTN-only tables were dropped
+          const legacyTables = yield* sql<{ readonly name: string }>`
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name IN ('feedVisualizations', '_backgroundJobs')
+          `;
+          expect(legacyTables).toEqual([]);
+
+          // New inserts advance autoincrement cleanly past migrated IDs
+          const created = yield* repo.createFeed({
+            title: "Post-Migration Feed",
+            feedId: "newfeed123456789",
+            inboxId: "newinbox987654321",
+            createdAt: "2026-11-28T17:00:00.000Z",
+          });
+          expect(created.id).toBeGreaterThan(9);
+
+          // Re-running migrations is idempotent
+          yield* runMigrations;
+
+          // ON DELETE CASCADE works on migrated tables
+          yield* repo.deleteFeed("legacyfeed000000001");
+          expect(yield* repo.listEntries(4)).toEqual([]);
+          expect(yield* repo.listWebSubSubscriptions(4)).toEqual([]);
+          const orphans = yield* repo.findAndDeleteOrphanEnclosures();
+          expect(orphans.map((o) => o.publicId)).toEqual([
+            "encpublicid000000001",
+          ]);
+        }).pipe(Effect.provide(makeSqliteLayer(dbPath))),
+      );
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

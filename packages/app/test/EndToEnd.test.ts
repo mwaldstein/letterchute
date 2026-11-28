@@ -20,6 +20,7 @@ import { Context, Effect, Exit, Layer, Scope } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { adoptLegacyKtnDatabase } from "../src/Config.js";
 
 describe("Atomize full-stack end-to-end", () => {
   let tmpDir: string;
@@ -212,5 +213,45 @@ describe("Atomize full-stack end-to-end", () => {
     expect(delRes.status).toBe(200);
     const afterDel = await fetch(`${baseUrl}/feeds/${created.feedId}.xml`);
     expect(afterDel.status).toBe(404);
+  });
+
+  it("adopts legacy kill-the-newsletter.db (+ WAL/SHM) into atomize.db when atomize.db does not exist", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-adopt-"));
+    try {
+      await fs.writeFile(path.join(dir, "kill-the-newsletter.db"), "db-bytes");
+      await fs.writeFile(
+        path.join(dir, "kill-the-newsletter.db-wal"),
+        "wal-bytes",
+      );
+      await fs.writeFile(
+        path.join(dir, "kill-the-newsletter.db-shm"),
+        "shm-bytes",
+      );
+
+      const adopted = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
+      expect(adopted).toBe(true);
+      expect(await fs.readFile(path.join(dir, "atomize.db"), "utf8")).toBe(
+        "db-bytes",
+      );
+      expect(await fs.readFile(path.join(dir, "atomize.db-wal"), "utf8")).toBe(
+        "wal-bytes",
+      );
+      expect(await fs.readFile(path.join(dir, "atomize.db-shm"), "utf8")).toBe(
+        "shm-bytes",
+      );
+
+      // Running again when atomize.db already exists is a no-op even if a legacy file reappears
+      await fs.writeFile(
+        path.join(dir, "kill-the-newsletter.db"),
+        "newer-legacy",
+      );
+      const adoptedAgain = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
+      expect(adoptedAgain).toBe(false);
+      expect(await fs.readFile(path.join(dir, "atomize.db"), "utf8")).toBe(
+        "db-bytes",
+      );
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

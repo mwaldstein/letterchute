@@ -108,3 +108,55 @@ export const ensureDataDirectory = (dataDirectory: string) =>
         `Failed to create data directory '${dataDirectory}': ${String(cause)}`,
       ),
   });
+
+const fileExists = async (filePath: string): Promise<boolean> => {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
+  Effect.gen(function* () {
+    const atomizeDbPath = path.join(dataDirectory, "atomize.db");
+    const legacyDbPath = path.join(dataDirectory, "kill-the-newsletter.db");
+
+    const adopted = yield* Effect.tryPromise({
+      try: async () => {
+        if (await fileExists(atomizeDbPath)) {
+          return false;
+        }
+        if (!(await fileExists(legacyDbPath))) {
+          return false;
+        }
+
+        await fs.rename(legacyDbPath, atomizeDbPath);
+        for (const suffix of ["-wal", "-shm"]) {
+          const legacySidecar = `${legacyDbPath}${suffix}`;
+          if (await fileExists(legacySidecar)) {
+            await fs.rename(legacySidecar, `${atomizeDbPath}${suffix}`);
+          }
+        }
+        return true;
+      },
+      catch: (cause) =>
+        new Error(
+          `Failed to adopt legacy Kill the Newsletter database in '${dataDirectory}': ${String(cause)}`,
+        ),
+    });
+
+    if (adopted) {
+      yield* Effect.logInfo(
+        "Adopted legacy Kill the Newsletter database file",
+      ).pipe(
+        Effect.annotateLogs({
+          from: legacyDbPath,
+          to: atomizeDbPath,
+        }),
+      );
+    }
+
+    return adopted;
+  });

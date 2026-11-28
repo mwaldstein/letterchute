@@ -422,6 +422,42 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           )
           .pipe(Effect.mapError(mapSqlError("pruneFeedBySize"))),
 
+      pruneFeedByQuantity: (feedDbId, maxEntries) => {
+        const keep = Math.max(1, Math.floor(maxEntries));
+        return sql<{ readonly publicId: string }>`
+          DELETE FROM feedEntries
+          WHERE feedDbId = ${feedDbId}
+            AND id NOT IN (
+              SELECT id FROM feedEntries
+              WHERE feedDbId = ${feedDbId}
+              ORDER BY id DESC
+              LIMIT ${keep}
+            )
+          RETURNING publicId
+        `.pipe(
+          Effect.map((rows) => rows.map((row) => String(row.publicId))),
+          Effect.mapError(mapSqlError("pruneFeedByQuantity")),
+        );
+      },
+
+      pruneEntriesByQuantity: (maxEntriesPerFeed) => {
+        const keep = Math.max(1, Math.floor(maxEntriesPerFeed));
+        return sql<{ readonly id: number }>`
+          DELETE FROM feedEntries
+          WHERE id IN (
+            SELECT id FROM (
+              SELECT id, ROW_NUMBER() OVER (PARTITION BY feedDbId ORDER BY id DESC) AS rn
+              FROM feedEntries
+            )
+            WHERE rn > ${keep}
+          )
+          RETURNING id
+        `.pipe(
+          Effect.map((rows) => rows.length),
+          Effect.mapError(mapSqlError("pruneEntriesByQuantity")),
+        );
+      },
+
       deleteExpiredEntries: (olderThanIso) =>
         sql<{ readonly id: number }>`
           DELETE FROM feedEntries

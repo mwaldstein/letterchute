@@ -1,6 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { defaultAtomizeConfig, type AtomizeConfig } from "@atomize/core";
+import {
+  defaultAtomizeConfig,
+  type AtomizeConfig,
+  type RetentionPolicy,
+} from "@atomize/core";
 import { Config, Effect } from "effect";
 
 export interface AppConfig {
@@ -66,9 +70,29 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
     const maxEmailBytes = yield* Config.Number("ATOMIZE_MAX_EMAIL_BYTES").pipe(
       Config.withDefault(512 * 1024),
     );
+    const retentionModeRaw = yield* Config.String("ATOMIZE_RETENTION_MODE").pipe(
+      Config.withDefault("duration"),
+    );
     const entryRetentionDays = yield* Config.Number(
       "ATOMIZE_RETENTION_DAYS",
     ).pipe(Config.withDefault(30));
+    const entryRetentionCount = yield* Config.Number(
+      "ATOMIZE_RETENTION_COUNT",
+    ).pipe(Config.withDefault(50));
+
+    const retentionMode = retentionModeRaw.trim().toLowerCase();
+    const retentionPolicy: RetentionPolicy =
+      retentionMode === "all"
+        ? { _tag: "All" }
+        : retentionMode === "quantity"
+          ? {
+              _tag: "Quantity",
+              maxEntries: Math.max(1, Math.floor(entryRetentionCount)),
+            }
+          : {
+              _tag: "Duration",
+              days: Math.max(1, entryRetentionDays),
+            };
 
     const tlsKeyPath = yield* Config.String("ATOMIZE_SMTP_TLS_KEY").pipe(
       Config.withDefault(""),
@@ -89,6 +113,7 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       maxFeedBytes,
       maxEmailBytes,
       entryRetentionDays,
+      retentionPolicy,
     });
 
     return {

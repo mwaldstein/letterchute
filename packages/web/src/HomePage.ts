@@ -178,13 +178,25 @@ export const HomePage = Html.component({
                 ),
               ]),
               faqItem("retention", "How long are entries retained?", [
-                h.p.children(
-                  "Entries are kept for up to ",
-                  h.strong(`${String(config.entryRetentionDays)} days`),
-                  ", and each feed is trimmed to stay within ",
-                  h.strong(`${String(maxKiB)} KiB`),
-                  " so readers remain fast and lightweight.",
-                ),
+                config.retentionPolicy._tag === "All"
+                  ? h.p(
+                      "All entries are retained indefinitely until you delete the feed.",
+                    )
+                  : config.retentionPolicy._tag === "Quantity"
+                    ? h.p.children(
+                        "Up to ",
+                        h.strong(
+                          `${String(config.retentionPolicy.maxEntries)} entries`,
+                        ),
+                        " are kept per feed so readers remain fast and lightweight.",
+                      )
+                    : h.p.children(
+                        "Entries are kept for up to ",
+                        h.strong(`${String(config.retentionPolicy.days)} days`),
+                        ", and each feed is trimmed to stay within ",
+                        h.strong(`${String(maxKiB)} KiB`),
+                        " so readers remain fast and lightweight.",
+                      ),
               ]),
               faqItem("websub", "Does Atomize support real-time updates (WebSub)?", [
                 h.p.children(

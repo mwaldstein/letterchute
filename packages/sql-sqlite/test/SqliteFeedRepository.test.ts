@@ -2,13 +2,17 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  AtomizeConfigService,
+  defaultAtomizeConfig,
   EnclosureStorage,
   FeedNotFoundError,
   FeedRepository,
+  InMemoryEnclosureStorageLive,
+  runRetentionOnce,
   StorageError,
 } from "@atomize/core";
 import { SqliteClient } from "@effect/sql-sqlite-node";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -293,6 +297,92 @@ describe("SqliteFeedRepository", () => {
         ]);
       }),
     );
+  });
+
+  it("supports Duration, Quantity, and All retention policies via runRetentionOnce", async () => {
+    const runWithPolicy = (
+      policy:
+        | { readonly _tag: "Duration"; readonly days: number }
+        | { readonly _tag: "Quantity"; readonly maxEntries: number }
+        | { readonly _tag: "All" },
+    ) => {
+      const configLayer = Layer.succeed(
+        AtomizeConfigService,
+        defaultAtomizeConfig({ retentionPolicy: policy }),
+      );
+      const layer = Layer.mergeAll(
+        configLayer,
+        makeSqliteLayer(":memory:"),
+        InMemoryEnclosureStorageLive,
+      );
+
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          const repo = yield* FeedRepository;
+          const f1 = yield* repo.createFeed({
+            title: "Feed 1",
+            feedId: "retfeed11111",
+            inboxId: "retinbox1111",
+            createdAt: "2020-01-01T00:00:00.000Z",
+          });
+          const f2 = yield* repo.createFeed({
+            title: "Feed 2",
+            feedId: "retfeed22222",
+            inboxId: "retinbox2222",
+            createdAt: "2020-01-01T00:00:00.000Z",
+          });
+
+          const now = Date.now();
+          const daysAgo = (d: number) =>
+            new Date(now - d * 24 * 60 * 60 * 1000).toISOString();
+
+          for (const [feedDbId, prefix, ages] of [
+            [f1.id, "f1", [90, 45, 5, 1]],
+            [f2.id, "f2", [60, 2]],
+          ] as const) {
+            for (let i = 0; i < ages.length; i++) {
+              yield* repo.createEntryWithEnclosures({
+                feedDbId,
+                publicId: `${prefix}_e${i}`,
+                createdAt: daysAgo(ages[i]!),
+                author: null,
+                title: `Entry ${i}`,
+                content: "Body",
+                alternateFeedUrl: null,
+                enclosures: [],
+              });
+            }
+          }
+
+          const report = yield* runRetentionOnce;
+          const f1Remaining = (yield* repo.listEntries(f1.id)).map(
+            (e) => e.publicId,
+          );
+          const f2Remaining = (yield* repo.listEntries(f2.id)).map(
+            (e) => e.publicId,
+          );
+          return { report, f1Remaining, f2Remaining };
+        }).pipe(Effect.provide(layer)),
+      );
+    };
+
+    // Duration: 30 days keeps only entries < 30 days old
+    const dur = await runWithPolicy({ _tag: "Duration", days: 30 });
+    expect(dur.report.deletedEntries).toBe(3);
+    expect(dur.f1Remaining).toEqual(["f1_e3", "f1_e2"]);
+    expect(dur.f2Remaining).toEqual(["f2_e1"]);
+
+    // Quantity: 2 keeps newest 2 per feed regardless of age
+    const qty = await runWithPolicy({ _tag: "Quantity", maxEntries: 2 });
+    expect(qty.report.deletedEntries).toBe(2);
+    expect(qty.f1Remaining).toEqual(["f1_e3", "f1_e2"]);
+    expect(qty.f2Remaining).toEqual(["f2_e1", "f2_e0"]);
+
+    // All: deletes nothing regardless of age or count
+    const all = await runWithPolicy({ _tag: "All" });
+    expect(all.report.deletedEntries).toBe(0);
+    expect(all.f1Remaining).toHaveLength(4);
+    expect(all.f2Remaining).toHaveLength(2);
   });
 
   it("supports WebSub subscription upsert, listing, counting, deletion, and expiration", async () => {

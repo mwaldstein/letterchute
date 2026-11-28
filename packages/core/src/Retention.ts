@@ -17,14 +17,30 @@ export const runRetentionOnce = Effect.gen(function* () {
   const storage = yield* EnclosureStorage;
   const nowMs = yield* Clock.currentTimeMillis;
 
-  const entryCutoffIso = new Date(
-    nowMs - config.entryRetentionDays * 24 * 60 * 60 * 1000,
-  ).toISOString();
   const webSubCutoffIso = new Date(
     nowMs - config.webSubLeaseSeconds * 1000,
   ).toISOString();
 
-  const deletedEntries = yield* repo.deleteExpiredEntries(entryCutoffIso);
+  let deletedEntries = 0;
+  switch (config.retentionPolicy._tag) {
+    case "Duration": {
+      const entryCutoffIso = new Date(
+        nowMs - config.retentionPolicy.days * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      deletedEntries = yield* repo.deleteExpiredEntries(entryCutoffIso);
+      break;
+    }
+    case "Quantity": {
+      deletedEntries = yield* repo.pruneEntriesByQuantity(
+        config.retentionPolicy.maxEntries,
+      );
+      break;
+    }
+    case "All": {
+      deletedEntries = 0;
+      break;
+    }
+  }
   const orphanEnclosures = yield* repo.findAndDeleteOrphanEnclosures();
 
   for (const orphan of orphanEnclosures) {

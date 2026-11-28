@@ -1,5 +1,19 @@
 import { Schema } from "effect";
 
+export const RetentionPolicySchema = Schema.Union([
+  Schema.Struct({
+    _tag: Schema.Literal("Duration"),
+    days: Schema.Number,
+  }),
+  Schema.Struct({
+    _tag: Schema.Literal("Quantity"),
+    maxEntries: Schema.Number,
+  }),
+  Schema.Struct({
+    _tag: Schema.Literal("All"),
+  }),
+]);
+
 export const AtomizeConfigSchema = Schema.Struct({
   hostname: Schema.String,
   baseUrl: Schema.String,
@@ -7,6 +21,7 @@ export const AtomizeConfigSchema = Schema.Struct({
   maxFeedBytes: Schema.Number,
   maxEmailBytes: Schema.Number,
   entryRetentionDays: Schema.Number,
+  retentionPolicy: RetentionPolicySchema,
   webSubLeaseSeconds: Schema.Number,
   webSubMaxSubscriptionsPerFeed: Schema.Number,
   blockedSenderDomains: Schema.Array(Schema.String),

@@ -284,10 +284,15 @@ export const EmailIngestorLive: Layer.Layer<
             enclosures: enclosureInputs,
           });
 
-          const deletedEntryIds = yield* repo.pruneFeedBySize(
-            feed.id,
-            config.maxFeedBytes,
-          );
+          const deletedEntryIds: ReadonlyArray<string> =
+            config.retentionPolicy._tag === "All"
+              ? []
+              : config.retentionPolicy._tag === "Quantity"
+                ? yield* repo.pruneFeedByQuantity(
+                    feed.id,
+                    config.retentionPolicy.maxEntries,
+                  )
+                : yield* repo.pruneFeedBySize(feed.id, config.maxFeedBytes);
 
           yield* Effect.logInfo("Ingested newsletter email").pipe(
             Effect.annotateLogs({

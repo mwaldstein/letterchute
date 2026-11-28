@@ -50,7 +50,9 @@ pnpm dev
 | `ATOMIZE_DATA_DIR` | `./data` | SQLite database & enclosure directory |
 | `ATOMIZE_MAX_FEED_BYTES` | `524288` (512 KiB) | Per-feed rolling size cap |
 | `ATOMIZE_MAX_EMAIL_BYTES` | `524288` (512 KiB) | Max accepted SMTP message size |
-| `ATOMIZE_RETENTION_DAYS` | `30` | Entry TTL before automatic cleanup |
+| `ATOMIZE_RETENTION_MODE` | `duration` | Retention strategy: `duration`, `quantity`, or `all` |
+| `ATOMIZE_RETENTION_DAYS` | `30` | Entry TTL in days (when `ATOMIZE_RETENTION_MODE=duration`) |
+| `ATOMIZE_RETENTION_COUNT` | `50` | Max entries kept per feed (when `ATOMIZE_RETENTION_MODE=quantity`) |
 
 ## License
 

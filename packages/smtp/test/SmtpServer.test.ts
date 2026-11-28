@@ -102,6 +102,8 @@ const makeInMemoryFeedRepositoryLayer = (state: TestHarnessState) => {
         return entry;
       }),
     pruneFeedBySize: () => Effect.succeed([]),
+    pruneFeedByQuantity: () => Effect.succeed([]),
+    pruneEntriesByQuantity: () => Effect.succeed(0),
     deleteExpiredEntries: () => Effect.succeed(0),
     findAndDeleteOrphanEnclosures: () => Effect.succeed([]),
     upsertWebSubSubscription: () => Effect.die("not implemented"),

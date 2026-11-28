@@ -68,6 +68,11 @@ export interface WebSubSubscription {
   readonly secret: string | null;
 }
 
+export type RetentionPolicy =
+  | { readonly _tag: "Duration"; readonly days: number }
+  | { readonly _tag: "Quantity"; readonly maxEntries: number }
+  | { readonly _tag: "All" };
+
 export interface AtomizeConfig {
   readonly hostname: string;
   readonly baseUrl: string;
@@ -75,6 +80,7 @@ export interface AtomizeConfig {
   readonly maxFeedBytes: number;
   readonly maxEmailBytes: number;
   readonly entryRetentionDays: number;
+  readonly retentionPolicy: RetentionPolicy;
   readonly webSubLeaseSeconds: number;
   readonly webSubMaxSubscriptionsPerFeed: number;
   readonly blockedSenderDomains: ReadonlyArray<string>;
@@ -89,13 +95,22 @@ export const defaultAtomizeConfig = (
     environment === "development"
       ? `http://${hostname}:3000`
       : `https://${hostname}`;
+  const entryRetentionDays =
+    overrides?.retentionPolicy?._tag === "Duration"
+      ? overrides.retentionPolicy.days
+      : (overrides?.entryRetentionDays ?? 30);
+  const retentionPolicy: RetentionPolicy = overrides?.retentionPolicy ?? {
+    _tag: "Duration",
+    days: entryRetentionDays,
+  };
   return {
     hostname,
     baseUrl: (overrides?.baseUrl ?? defaultBaseUrl).replace(/\/+$/, ""),
     environment,
     maxFeedBytes: overrides?.maxFeedBytes ?? 512 * 1024,
     maxEmailBytes: overrides?.maxEmailBytes ?? 512 * 1024,
-    entryRetentionDays: overrides?.entryRetentionDays ?? 30,
+    entryRetentionDays,
+    retentionPolicy,
     webSubLeaseSeconds: overrides?.webSubLeaseSeconds ?? 24 * 60 * 60,
     webSubMaxSubscriptionsPerFeed:
       overrides?.webSubMaxSubscriptionsPerFeed ?? 10,

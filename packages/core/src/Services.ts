@@ -86,6 +86,13 @@ export interface FeedRepositoryShape {
     feedDbId: number,
     maxBytes: number,
   ) => Effect.Effect<ReadonlyArray<string>, StorageError>;
+  readonly pruneFeedByQuantity: (
+    feedDbId: number,
+    maxEntries: number,
+  ) => Effect.Effect<ReadonlyArray<string>, StorageError>;
+  readonly pruneEntriesByQuantity: (
+    maxEntriesPerFeed: number,
+  ) => Effect.Effect<number, StorageError>;
   readonly deleteExpiredEntries: (
     olderThanIso: string,
   ) => Effect.Effect<number, StorageError>;

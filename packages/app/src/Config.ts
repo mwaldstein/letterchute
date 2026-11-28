@@ -5,6 +5,7 @@ import {
   type AtomizeConfig,
   type RetentionPolicy,
 } from "@atomize/core";
+import type { SmtpTlsConfig } from "@atomize/smtp";
 import { Config, Effect } from "effect";
 
 export interface AppConfig {
@@ -16,12 +17,7 @@ export interface AppConfig {
   readonly smtp: {
     readonly host: string;
     readonly port: number;
-    readonly tls?:
-      | {
-          readonly keyPath: string;
-          readonly certPath: string;
-        }
-      | undefined;
+    readonly tls?: SmtpTlsConfig | undefined;
   };
   readonly dataDirectory: string;
   readonly sqlitePath: string;
@@ -101,7 +97,7 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       Config.withDefault(""),
     );
 
-    const tls =
+    const tls: SmtpTlsConfig | undefined =
       tlsKeyPath.trim() !== "" && tlsCertPath.trim() !== ""
         ? { keyPath: tlsKeyPath.trim(), certPath: tlsCertPath.trim() }
         : undefined;

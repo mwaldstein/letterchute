@@ -1,4 +1,9 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import tls from "node:tls";
 import {
   AtomizeConfigService,
   defaultAtomizeConfig,
@@ -352,5 +357,134 @@ describe("SmtpServer", () => {
     }
 
     expect(await canConnect(host, port)).toBe(false);
+  });
+
+  it("serves STARTTLS from TLS key/cert files and hot-reloads renewed certificates", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-tls-"));
+    try {
+      const certPath = path.join(tmpDir, "server.crt");
+      const keyPath = path.join(tmpDir, "server.key");
+
+      const generateSelfSigned = (cn: string) => {
+        execFileSync(
+          "openssl",
+          [
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            keyPath,
+            "-out",
+            certPath,
+            "-days",
+            "1",
+            "-subj",
+            `/CN=${cn}`,
+          ],
+          { stdio: "ignore" },
+        );
+      };
+
+      generateSelfSigned("cert-v1.example.com");
+
+      const getStartTlsSubjectCn = (
+        host: string,
+        port: number,
+      ): Promise<string> =>
+        new Promise((resolve, reject) => {
+          const socket = net.createConnection({ host, port });
+          let step = 0;
+          let buf = "";
+          socket.on("error", reject);
+          socket.on("data", (chunk) => {
+            buf += chunk.toString("utf8");
+            if (!buf.includes("\r\n")) return;
+            const lines = buf.split("\r\n");
+            buf = lines.pop() ?? "";
+            for (const line of lines) {
+              if (step === 0 && line.startsWith("220")) {
+                step = 1;
+                socket.write("EHLO test.local\r\n");
+              } else if (step === 1 && line.startsWith("250 ")) {
+                step = 2;
+                socket.write("STARTTLS\r\n");
+              } else if (step === 2 && line.startsWith("220")) {
+                step = 3;
+                socket.removeAllListeners("data");
+                const tlsSock = tls.connect(
+                  { socket, rejectUnauthorized: false },
+                  () => {
+                    const peer = tlsSock.getPeerCertificate();
+                    tlsSock.end();
+                    resolve(String(peer.subject?.CN ?? ""));
+                  },
+                );
+                tlsSock.on("error", reject);
+              }
+            }
+          });
+        });
+
+      const state: TestHarnessState = {
+        feeds: new Map([[TEST_FEED.inboxId, TEST_FEED]]),
+        entries: [],
+        emailIcons: new Map(),
+      };
+      const configLayer = Layer.succeed(
+        AtomizeConfigService,
+        defaultAtomizeConfig({
+          hostname: "localhost",
+          environment: "development",
+        }),
+      );
+      const repoLayer = makeInMemoryFeedRepositoryLayer(state);
+      const httpClientLayer = Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(request, new Response("", { status: 200 })),
+          ),
+        ),
+      );
+      const baseLayer = Layer.mergeAll(
+        configLayer,
+        repoLayer,
+        InMemoryEnclosureStorageLive,
+        NoopWebSubHubLive,
+        httpClientLayer,
+      );
+      const ingestorLayer = EmailIngestorLive.pipe(Layer.provide(baseLayer));
+      const smtpLayer = makeSmtpServerLayer({
+        host: "127.0.0.1",
+        port: 0,
+        tls: { keyPath, certPath },
+        tlsReloadInterval: "50 millis",
+      }).pipe(Layer.provide(Layer.mergeAll(configLayer, ingestorLayer)));
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const server = yield* SmtpServerService;
+          const cn1 = yield* Effect.promise(() =>
+            getStartTlsSubjectCn(server.host, server.port),
+          );
+          expect(cn1).toBe("cert-v1.example.com");
+
+          // Simulate external certificate renewal on disk
+          generateSelfSigned("cert-v2.example.com");
+          yield* Effect.sleep("150 millis");
+
+          const cn2 = yield* Effect.promise(() =>
+            getStartTlsSubjectCn(server.host, server.port),
+          );
+          expect(cn2).toBe("cert-v2.example.com");
+        }).pipe(
+          Effect.provide(Layer.mergeAll(baseLayer, ingestorLayer, smtpLayer)),
+        ),
+      );
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

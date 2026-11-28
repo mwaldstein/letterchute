@@ -45,8 +45,8 @@ pnpm dev
 | `ATOMIZE_HTTP_PORT` | `3000` | HTTP bind port |
 | `ATOMIZE_SMTP_HOST` | `0.0.0.0` | SMTP bind host |
 | `ATOMIZE_SMTP_PORT` | `2525` (`25` in prod) | SMTP bind port |
-| `ATOMIZE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS |
-| `ATOMIZE_SMTP_TLS_CERT` | *(optional)* | Path to TLS certificate for STARTTLS |
+| `ATOMIZE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS (auto-reloaded on renewal) |
+| `ATOMIZE_SMTP_TLS_CERT` | *(optional)* | Path to TLS certificate for STARTTLS (auto-reloaded on renewal) |
 | `ATOMIZE_DATA_DIR` | `./data` | SQLite database & enclosure directory |
 | `ATOMIZE_MAX_FEED_BYTES` | `524288` (512 KiB) | Per-feed rolling size cap |
 | `ATOMIZE_MAX_EMAIL_BYTES` | `524288` (512 KiB) | Max accepted SMTP message size |

@@ -8,7 +8,7 @@ import {
   StorageError,
   type Feed,
 } from "@atomize/core";
-import { Cause, Context, Effect, Exit, Layer } from "effect";
+import { Cause, Context, Duration, Effect, Exit, Layer, Schedule } from "effect";
 import {
   SMTPServer,
   type SMTPServerAddress,
@@ -17,17 +17,31 @@ import {
   type SMTPServerSession,
 } from "smtp-server";
 
+export interface SmtpTlsConfig {
+  readonly keyPath: string;
+  readonly certPath: string;
+}
+
 export interface SmtpServerConfig {
   readonly host?: string | undefined;
   readonly port: number;
-  readonly tls?:
-    | {
-        readonly keyPath: string;
-        readonly certPath: string;
-      }
-    | undefined;
+  readonly tls?: SmtpTlsConfig | undefined;
+  readonly tlsReloadInterval?: Duration.Input | undefined;
   readonly maxMessageBytes?: number | undefined;
 }
+
+const loadTlsMaterial = async (
+  tlsConfig: SmtpTlsConfig,
+): Promise<{
+  readonly key: Buffer;
+  readonly cert: Buffer;
+}> => {
+  const [key, cert] = await Promise.all([
+    fs.readFile(tlsConfig.keyPath),
+    fs.readFile(tlsConfig.certPath),
+  ]);
+  return { key, cert };
+};
 
 export interface SmtpServerHandle {
   readonly port: number;
@@ -116,20 +130,20 @@ export const makeSmtpServerLayer = (
       const maxMessageBytes =
         smtpConfig.maxMessageBytes ?? config.maxEmailBytes;
 
-      const tlsOptions: Pick<SMTPServerOptions, "key" | "cert"> = smtpConfig.tls
+      let currentTls = smtpConfig.tls
         ? yield* Effect.tryPromise({
-            try: async () => {
-              const [key, cert] = await Promise.all([
-                fs.readFile(smtpConfig.tls!.keyPath),
-                fs.readFile(smtpConfig.tls!.certPath),
-              ]);
-              return { key, cert };
-            },
+            try: () => loadTlsMaterial(smtpConfig.tls!),
             catch: (cause) =>
               cause instanceof Error
                 ? cause
-                : new Error(`Failed to load SMTP TLS certificates: ${String(cause)}`),
+                : new Error(
+                    `Failed to load SMTP TLS certificates: ${String(cause)}`,
+                  ),
           })
+        : undefined;
+
+      const tlsOptions: Pick<SMTPServerOptions, "key" | "cert"> = currentTls
+        ? { key: currentTls.key, cert: currentTls.cert }
         : {};
 
       const sessionRecipients = new Map<string, Array<Feed>>();
@@ -287,6 +301,45 @@ export const makeSmtpServerLayer = (
               }),
           ).pipe(Effect.tap(() => Effect.logInfo("SMTP server stopped"))),
       );
+
+      if (smtpConfig.tls) {
+        const tlsCfg = smtpConfig.tls;
+        const reloadInterval = smtpConfig.tlsReloadInterval ?? "1 hour";
+        const reloadOnce = Effect.tryPromise({
+          try: () => loadTlsMaterial(tlsCfg),
+          catch: (cause) =>
+            cause instanceof Error ? cause : new Error(String(cause)),
+        }).pipe(
+          Effect.flatMap((nextTls) => {
+            const changed =
+              currentTls === undefined ||
+              !currentTls.key.equals(nextTls.key) ||
+              !currentTls.cert.equals(nextTls.cert);
+            if (!changed) return Effect.void;
+
+            handle.server.updateSecureContext({
+              key: nextTls.key,
+              cert: nextTls.cert,
+            });
+            currentTls = nextTls;
+            return Effect.logInfo("Reloaded SMTP TLS certificate").pipe(
+              Effect.annotateLogs({
+                certPath: tlsCfg.certPath,
+                keyPath: tlsCfg.keyPath,
+              }),
+            );
+          }),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed reloading SMTP TLS certificate").pipe(
+              Effect.annotateLogs({ cause: String(cause) }),
+            ),
+          ),
+        );
+
+        yield* Effect.forkScoped(
+          reloadOnce.pipe(Effect.repeat(Schedule.spaced(reloadInterval))),
+        );
+      }
 
       yield* Effect.logInfo("SMTP server started").pipe(
         Effect.annotateLogs({

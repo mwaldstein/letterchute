@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/sql-sqlite" },
+    { "path": "./packages/smtp" },
+    { "path": "./packages/http" },
+    { "path": "./packages/web" },
+    { "path": "./packages/app" }
+  ]
+}

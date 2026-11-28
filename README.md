@@ -34,6 +34,21 @@ pnpm test
 pnpm dev
 ```
 
+### Docker / GHCR
+
+Prebuilt multi-arch (`linux/amd64`, `linux/arm64`) images are published to GitHub Container Registry on pushes to `main` and `v*` tags:
+
+```bash
+docker run -d \
+  --name atomize \
+  -p 3000:3000 \
+  -p 25:2525 \
+  -v atomize-data:/data \
+  -e ATOMIZE_HOSTNAME=news.example.com \
+  -e ATOMIZE_BASE_URL=https://news.example.com \
+  ghcr.io/<owner>/atomize:latest
+```
+
 ### Environment Variables
 
 | Variable | Default | Description |

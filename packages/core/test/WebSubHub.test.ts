@@ -34,6 +34,8 @@ const sampleFeed: Feed = {
   title: "Sample Feed",
   icon: null,
   emailIcon: null,
+  stripWrapperFormatting: true,
+  fetchTrackingPixels: true,
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
@@ -45,6 +47,7 @@ const sampleEntry: FeedEntryWithEnclosures = {
   author: "writer@example.org",
   title: "Hello WebSub",
   content: "<p>Body content</p>",
+  rawContent: null,
   alternateFeedUrl: null,
   enclosures: [],
 };

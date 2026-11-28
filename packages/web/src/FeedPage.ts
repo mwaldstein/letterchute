@@ -26,6 +26,8 @@ export const FeedPageModel = Schema.Struct({
   copiedTarget: Schema.NullOr(Schema.Literals(["inbox", "feedUrl"])),
   settingsTitle: Schema.String,
   settingsIcon: Schema.String,
+  settingsStripWrapperFormatting: Schema.Boolean,
+  settingsFetchTrackingPixels: Schema.Boolean,
   deleteConfirmation: Schema.String,
   flashDismissed: Schema.Boolean,
 });
@@ -37,6 +39,8 @@ export const FeedPageMessage = UiSchema.TaggedEnum({
   ClearedCopiedNotice: {},
   UpdatedSettingsTitle: { value: Schema.String },
   UpdatedSettingsIcon: { value: Schema.String },
+  ToggledStripWrapperFormatting: {},
+  ToggledFetchTrackingPixels: {},
   UpdatedDeleteConfirmation: { value: Schema.String },
   ClickedDismissFlash: {},
 });
@@ -52,6 +56,8 @@ export const FeedPage = Html.component({
     copiedTarget: null,
     settingsTitle: props.feed.title,
     settingsIcon: props.feed.icon ?? "",
+    settingsStripWrapperFormatting: props.feed.stripWrapperFormatting,
+    settingsFetchTrackingPixels: props.feed.fetchTrackingPixels,
     deleteConfirmation: "",
     flashDismissed: false,
   }),
@@ -62,6 +68,14 @@ export const FeedPage = Html.component({
       ClearedCopiedNotice: () => $.evolve({ copiedTarget: null }),
       UpdatedSettingsTitle: ({ value }) => $.evolve({ settingsTitle: value }),
       UpdatedSettingsIcon: ({ value }) => $.evolve({ settingsIcon: value }),
+      ToggledStripWrapperFormatting: () =>
+        $.evolve({
+          settingsStripWrapperFormatting: !$.model.settingsStripWrapperFormatting,
+        }),
+      ToggledFetchTrackingPixels: () =>
+        $.evolve({
+          settingsFetchTrackingPixels: !$.model.settingsFetchTrackingPixels,
+        }),
       UpdatedDeleteConfirmation: ({ value }) =>
         $.evolve({ deleteConfirmation: value }),
       ClickedDismissFlash: () => $.evolve({ flashDismissed: true }),
@@ -115,7 +129,15 @@ export const FeedPage = Html.component({
                       : null,
                   ),
                 ),
-                h.a.class("btn btn-secondary").attr("href", altUrl).children("Read HTML"),
+                h.div.class("copy-actions").children(
+                  h.a.class("btn btn-secondary").attr("href", altUrl).children("Read HTML"),
+                  entry.rawContent !== null
+                    ? h.a
+                        .class("btn btn-secondary")
+                        .attr("href", `${altUrl}?raw=1`)
+                        .children("Raw")
+                    : null,
+                ),
               );
             }),
           )
@@ -230,6 +252,11 @@ export const FeedPage = Html.component({
             h.form
               .attrs({ method: "post", action: `/feeds/${feedPathId}/settings` })
               .children(
+                h.input.attrs({
+                  type: "hidden",
+                  name: "_settingsForm",
+                  value: "1",
+                }),
                 h.div.class("field-group").children(
                   h.label.attr("for", "settings-title").children("Feed title"),
                   h.input
@@ -263,6 +290,44 @@ export const FeedPage = Html.component({
                     feed.emailIcon && !feed.icon
                       ? [" Currently using inferred sender icon: ", h.code(feed.emailIcon), "."]
                       : null,
+                  ),
+                ),
+                h.div.class("field-group").children(
+                  h.label.attr("for", "settings-strip-wrapper").children(
+                    h.input
+                      .id("settings-strip-wrapper")
+                      .attrs({
+                        name: "stripWrapperFormatting",
+                        type: "checkbox",
+                        value: "true",
+                        ...(model.settingsStripWrapperFormatting
+                          ? { checked: "" }
+                          : {}),
+                      })
+                      .on("change", FeedPageMessage.ToggledStripWrapperFormatting()),
+                    " Strip email wrapper formatting",
+                  ),
+                  h.p.class("field-hint").children(
+                    "Conservatively removes fixed-width email tables, MSO comments, and hidden preheaders while keeping the untouched original HTML.",
+                  ),
+                ),
+                h.div.class("field-group").children(
+                  h.label.attr("for", "settings-fetch-pixels").children(
+                    h.input
+                      .id("settings-fetch-pixels")
+                      .attrs({
+                        name: "fetchTrackingPixels",
+                        type: "checkbox",
+                        value: "true",
+                        ...(model.settingsFetchTrackingPixels
+                          ? { checked: "" }
+                          : {}),
+                      })
+                      .on("change", FeedPageMessage.ToggledFetchTrackingPixels()),
+                    " Fetch tracking pixels on ingest",
+                  ),
+                  h.p.class("field-hint").children(
+                    "Fetches 1x1 newsletter open-tracking pixels with an email-client User-Agent on ingest to prevent silent inactive unsubscribes.",
                   ),
                 ),
                 h.button

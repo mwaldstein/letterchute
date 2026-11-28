@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Option } from "effect";
+import { HttpClient } from "effect/http";
 import { DOMParser } from "linkedom";
 import PostalMime from "postal-mime";
 import { escapeXml } from "./AtomRenderer.js";
@@ -13,6 +14,11 @@ import {
   EmailRejectedError,
   type StorageError,
 } from "./Errors.js";
+import {
+  extractTrackingPixelUrls,
+  fetchTrackingPixels,
+  stripEmailWrapperFormatting,
+} from "./HtmlCleaner.js";
 import {
   AtomizeConfigService,
   EnclosureStorage,
@@ -78,7 +84,11 @@ const extractAlternateFeedUrl = (
 export const EmailIngestorLive: Layer.Layer<
   EmailIngestor,
   never,
-  AtomizeConfigService | FeedRepository | EnclosureStorage | WebSubHub
+  | AtomizeConfigService
+  | FeedRepository
+  | EnclosureStorage
+  | WebSubHub
+  | HttpClient.HttpClient
 > = Layer.effect(
   EmailIngestor,
   Effect.gen(function* () {
@@ -86,6 +96,7 @@ export const EmailIngestorLive: Layer.Layer<
     const repo = yield* FeedRepository;
     const storage = yield* EnclosureStorage;
     const webSub = yield* WebSubHub;
+    const httpClient = yield* HttpClient.HttpClient;
 
     const validateSender = (
       fromAddress: string,
@@ -213,9 +224,32 @@ export const EmailIngestorLive: Layer.Layer<
           }
         }
 
-        const finalContent = htmlEl
+        const rawContent = htmlEl
           ? `<!doctype html>\n${htmlEl.outerHTML}`
           : wrappedHtml;
+
+        const needsCleanHtml = input.recipients.some(
+          (feed) => feed.stripWrapperFormatting,
+        );
+        const cleanedContent = needsCleanHtml
+          ? stripEmailWrapperFormatting(rawContent)
+          : rawContent;
+
+        const shouldFetchPixels = input.recipients.some(
+          (feed) => feed.fetchTrackingPixels,
+        );
+        if (shouldFetchPixels) {
+          const pixelUrls = extractTrackingPixelUrls(rawContent);
+          if (pixelUrls.length > 0) {
+            yield* Effect.forkDetach(
+              fetchTrackingPixels({
+                urls: pixelUrls,
+                ownHostname: config.hostname,
+                httpClient,
+              }),
+            );
+          }
+        }
 
         const senderDomain = input.from.includes("@")
           ? input.from.split("@")[1]?.trim()
@@ -234,13 +268,18 @@ export const EmailIngestorLive: Layer.Layer<
             yield* repo.updateFeedEmailIcon(feed.id, emailIcon);
           }
 
+          const entryContent = feed.stripWrapperFormatting
+            ? cleanedContent
+            : rawContent;
+
           const entry = yield* repo.createEntryWithEnclosures({
             feedDbId: feed.id,
             publicId: generatePublicId(32),
             createdAt: nowIso,
             author: input.from,
             title,
-            content: finalContent,
+            content: entryContent,
+            rawContent,
             alternateFeedUrl,
             enclosures: enclosureInputs,
           });

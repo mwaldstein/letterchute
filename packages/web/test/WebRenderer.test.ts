@@ -34,6 +34,8 @@ const sampleFeed: Feed = {
   title: "Weekly Systems Digest",
   icon: "https://example.com/icon.png",
   emailIcon: null,
+  stripWrapperFormatting: true,
+  fetchTrackingPixels: true,
   createdAt: "2026-11-28T12:00:00.000Z",
 };
 
@@ -46,6 +48,7 @@ const sampleEntries: ReadonlyArray<FeedEntryWithEnclosures> = [
     author: "Alice <alice@example.com>",
     title: "Issue #42: Designing Resilient Queues",
     content: "<p>Hello world</p>",
+    rawContent: "<!doctype html><html><body><p>Hello world</p></body></html>",
     alternateFeedUrl: null,
     enclosures: [
       {

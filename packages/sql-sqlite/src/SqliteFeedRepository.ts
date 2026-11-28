@@ -21,6 +21,8 @@ interface FeedRow {
   readonly title: string;
   readonly icon: string | null;
   readonly emailIcon: string | null;
+  readonly stripWrapperFormatting: number;
+  readonly fetchTrackingPixels: number;
   readonly createdAt: string;
 }
 
@@ -32,6 +34,7 @@ interface FeedEntryRow {
   readonly author: string | null;
   readonly title: string;
   readonly content: string;
+  readonly rawContent: string | null;
   readonly alternateFeedUrl: string | null;
 }
 
@@ -65,6 +68,8 @@ const rowToFeed = (row: FeedRow): Feed => ({
     row.emailIcon === null || row.emailIcon === undefined
       ? null
       : String(row.emailIcon),
+  stripWrapperFormatting: Number(row.stripWrapperFormatting ?? 1) !== 0,
+  fetchTrackingPixels: Number(row.fetchTrackingPixels ?? 1) !== 0,
   createdAt: String(row.createdAt),
 });
 
@@ -77,6 +82,10 @@ const rowToFeedEntry = (row: FeedEntryRow): FeedEntry => ({
     row.author === null || row.author === undefined ? null : String(row.author),
   title: String(row.title),
   content: String(row.content),
+  rawContent:
+    row.rawContent === null || row.rawContent === undefined
+      ? null
+      : String(row.rawContent),
   alternateFeedUrl:
     row.alternateFeedUrl === null || row.alternateFeedUrl === undefined
       ? null
@@ -122,10 +131,22 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
     const repo: FeedRepositoryShape = {
       createFeed: (params) =>
         Effect.gen(function* () {
+          const stripWrapper =
+            params.stripWrapperFormatting === undefined
+              ? 1
+              : params.stripWrapperFormatting
+                ? 1
+                : 0;
+          const fetchPixels =
+            params.fetchTrackingPixels === undefined
+              ? 1
+              : params.fetchTrackingPixels
+                ? 1
+                : 0;
           const rows = yield* sql<FeedRow>`
-            INSERT INTO feeds (feedId, inboxId, title, icon, emailIcon, createdAt)
-            VALUES (${params.feedId}, ${params.inboxId}, ${params.title}, ${null}, ${null}, ${params.createdAt})
-            RETURNING id, feedId, inboxId, title, icon, emailIcon, createdAt
+            INSERT INTO feeds (feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
+            VALUES (${params.feedId}, ${params.inboxId}, ${params.title}, ${null}, ${null}, ${stripWrapper}, ${fetchPixels}, ${params.createdAt})
+            RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
           `;
           const row = rows[0];
           if (!row) {
@@ -141,7 +162,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByFeedId: (feedId) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
           FROM feeds
           WHERE feedId = ${feedId}
           LIMIT 1
@@ -152,7 +173,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByInboxId: (inboxId) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
           FROM feeds
           WHERE inboxId = ${inboxId}
           LIMIT 1
@@ -163,7 +184,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByDbId: (id) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
           FROM feeds
           WHERE id = ${id}
           LIMIT 1
@@ -172,12 +193,27 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           Effect.mapError(mapSqlError("getFeedByDbId")),
         ),
 
-      updateFeed: (feedId, patch) =>
-        sql<FeedRow>`
+      updateFeed: (feedId, patch) => {
+        const stripVal =
+          patch.stripWrapperFormatting === undefined
+            ? null
+            : patch.stripWrapperFormatting
+              ? 1
+              : 0;
+        const pixelVal =
+          patch.fetchTrackingPixels === undefined
+            ? null
+            : patch.fetchTrackingPixels
+              ? 1
+              : 0;
+        return sql<FeedRow>`
           UPDATE feeds
-          SET title = ${patch.title}, icon = ${patch.icon}
+          SET title = ${patch.title},
+              icon = ${patch.icon},
+              stripWrapperFormatting = COALESCE(${stripVal}, stripWrapperFormatting),
+              fetchTrackingPixels = COALESCE(${pixelVal}, fetchTrackingPixels)
           WHERE feedId = ${feedId}
-          RETURNING id, feedId, inboxId, title, icon, emailIcon, createdAt
+          RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
         `.pipe(
           Effect.mapError(mapSqlError("updateFeed")),
           Effect.flatMap((rows) => {
@@ -187,7 +223,8 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
             }
             return Effect.succeed(rowToFeed(row));
           }),
-        ),
+        );
+      },
 
       updateFeedEmailIcon: (feedDbId, emailIcon) =>
         sql`
@@ -217,7 +254,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
       listEntries: (feedDbId) =>
         Effect.gen(function* () {
           const entryRows = yield* sql<FeedEntryRow>`
-            SELECT id, publicId, feedDbId, createdAt, author, title, content, alternateFeedUrl
+            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
             FROM feedEntries
             WHERE feedDbId = ${feedDbId}
             ORDER BY id DESC
@@ -258,7 +295,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
       getEntry: (feedDbId, entryPublicId) =>
         Effect.gen(function* () {
           const entryRows = yield* sql<FeedEntryRow>`
-            SELECT id, publicId, feedDbId, createdAt, author, title, content, alternateFeedUrl
+            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
             FROM feedEntries
             WHERE feedDbId = ${feedDbId} AND publicId = ${entryPublicId}
             LIMIT 1
@@ -285,10 +322,11 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
         sql
           .withTransaction(
             Effect.gen(function* () {
+              const rawContent = params.rawContent ?? null;
               const entryRows = yield* sql<FeedEntryRow>`
-                INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, alternateFeedUrl)
-                VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${params.alternateFeedUrl})
-                RETURNING id, publicId, feedDbId, createdAt, author, title, content, alternateFeedUrl
+                INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
+                VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${rawContent}, ${params.alternateFeedUrl})
+                RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
               `;
               const entryRow = entryRows[0];
               if (!entryRow) {

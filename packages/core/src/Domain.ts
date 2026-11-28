@@ -20,6 +20,8 @@ export const CreateFeedInputSchema = Schema.Struct({
 export const UpdateFeedInputSchema = Schema.Struct({
   title: FeedTitleSchema,
   icon: Schema.NullOr(Schema.String),
+  stripWrapperFormatting: Schema.optional(Schema.Boolean),
+  fetchTrackingPixels: Schema.optional(Schema.Boolean),
 });
 
 export interface Feed {
@@ -29,6 +31,8 @@ export interface Feed {
   readonly title: string;
   readonly icon: string | null;
   readonly emailIcon: string | null;
+  readonly stripWrapperFormatting: boolean;
+  readonly fetchTrackingPixels: boolean;
   readonly createdAt: string;
 }
 
@@ -48,6 +52,7 @@ export interface FeedEntry {
   readonly author: string | null;
   readonly title: string;
   readonly content: string;
+  readonly rawContent: string | null;
   readonly alternateFeedUrl: string | null;
 }
 

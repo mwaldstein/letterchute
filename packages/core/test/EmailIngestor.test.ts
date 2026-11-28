@@ -1,7 +1,9 @@
 import { Effect, Exit, Layer, Option } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it, vi } from "vitest";
 import {
   AtomizeConfigService,
+  EMAIL_CLIENT_USER_AGENT,
   EmailIngestor,
   EmailIngestorLive,
   EnclosureStorage,
@@ -35,6 +37,8 @@ const sampleFeed: Feed = {
   title: "My Newsletter",
   icon: null,
   emailIcon: null,
+  stripWrapperFormatting: true,
+  fetchTrackingPixels: true,
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
@@ -62,6 +66,7 @@ const makeStubRepo = (
       author: params.author,
       title: params.title,
       content: params.content,
+      rawContent: params.rawContent ?? null,
       alternateFeedUrl: params.alternateFeedUrl,
       enclosures: params.enclosures.map((enc, idx) => ({
         id: idx + 1,
@@ -87,6 +92,7 @@ const makeTestLayers = (options?: {
     feed: Feed,
     entry: FeedEntryWithEnclosures,
   ) => Effect.Effect<void, never>;
+  readonly httpClient?: HttpClient.HttpClient;
 }) => {
   const configLayer = Layer.succeed(
     AtomizeConfigService,
@@ -98,11 +104,21 @@ const makeTestLayers = (options?: {
     verifyAndApplySubscription: () => Effect.die("unused"),
     dispatchEntry: options?.dispatchEntry ?? (() => Effect.void),
   });
+  const httpClientLayer = Layer.succeed(
+    HttpClient.HttpClient,
+    options?.httpClient ??
+      HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(request, new Response("", { status: 200 })),
+        ),
+      ),
+  );
   const baseDeps = Layer.mergeAll(
     configLayer,
     repoLayer,
     InMemoryEnclosureStorageLive,
     webSubLayer,
+    httpClientLayer,
   );
   const ingestorLayer = EmailIngestorLive.pipe(Layer.provide(baseDeps));
   return Layer.mergeAll(baseDeps, ingestorLayer);
@@ -336,6 +352,77 @@ describe("EmailIngestor", () => {
       );
       expect(entry.content).toContain("</pre>");
       expect(entry.content).not.toContain("<world>");
+    });
+
+    it("respects per-feed stripWrapperFormatting and fetchTrackingPixels toggles while preserving rawContent", async () => {
+      const rawHtmlEmail = [
+        "From: writer@newsletter.example.com",
+        "To: inbox33333333@feeds.example.com",
+        "Subject: Wrapped Newsletter",
+        'Content-Type: text/html; charset="utf-8"',
+        "",
+        '<!doctype html><html><head><style>body{width:580px}</style></head><body><table width="580"><tr><td><p>Article body</p><img src="https://93.184.216.34/open.gif" width="1" height="1" /></td></tr></table></body></html>',
+      ].join("\r\n");
+
+      const fetchedPixels: Array<{ url: string; ua: string | undefined }> = [];
+      const mockHttp = HttpClient.make((req) => {
+        fetchedPixels.push({ url: req.url, ua: req.headers["user-agent"] });
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(req, new Response("", { status: 200 })),
+        );
+      });
+
+      const cleanedFeed: Feed = {
+        ...sampleFeed,
+        stripWrapperFormatting: true,
+        fetchTrackingPixels: true,
+      };
+      const rawFeed: Feed = {
+        ...sampleFeed,
+        id: 4,
+        feedId: "feed44444444",
+        inboxId: "inbox44444444",
+        stripWrapperFormatting: false,
+        fetchTrackingPixels: false,
+      };
+
+      const cleanedResults = await Effect.gen(function* () {
+        const ingestor = yield* EmailIngestor;
+        const res = yield* ingestor.ingestRawEmail({
+          from: "writer@newsletter.example.com",
+          recipients: [cleanedFeed],
+          raw: rawHtmlEmail,
+        });
+        yield* Effect.sleep("20 millis");
+        return res;
+      }).pipe(Effect.provide(makeTestLayers({ httpClient: mockHttp })), Effect.runPromise);
+
+      const cleanedEntry = cleanedResults[0]!.entry;
+      expect(cleanedEntry.content).not.toContain("<table");
+      expect(cleanedEntry.content).not.toContain("<style>");
+      expect(cleanedEntry.content).toContain("<p>Article body</p>");
+      expect(cleanedEntry.rawContent).toContain('width="580"');
+      expect(fetchedPixels).toEqual([
+        { url: "https://93.184.216.34/open.gif", ua: EMAIL_CLIENT_USER_AGENT },
+      ]);
+
+      fetchedPixels.length = 0;
+
+      const rawResults = await Effect.gen(function* () {
+        const ingestor = yield* EmailIngestor;
+        const res = yield* ingestor.ingestRawEmail({
+          from: "writer@newsletter.example.com",
+          recipients: [rawFeed],
+          raw: rawHtmlEmail,
+        });
+        yield* Effect.sleep("20 millis");
+        return res;
+      }).pipe(Effect.provide(makeTestLayers({ httpClient: mockHttp })), Effect.runPromise);
+
+      const rawEntry = rawResults[0]!.entry;
+      expect(rawEntry.content).toContain('width="580"');
+      expect(rawEntry.content).toBe(rawEntry.rawContent);
+      expect(fetchedPixels).toEqual([]);
     });
   });
 });

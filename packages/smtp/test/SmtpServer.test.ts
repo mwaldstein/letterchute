@@ -14,6 +14,7 @@ import {
   type WebSubHubShape,
 } from "@atomize/core";
 import { Effect, Exit, Layer, Option, Scope } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import nodemailer from "nodemailer";
 import { describe, expect, it } from "vitest";
 import { makeSmtpServerLayer, SmtpServerService } from "../src/SmtpServer.js";
@@ -25,6 +26,8 @@ const TEST_FEED: Feed = {
   title: "Test Newsletter",
   icon: null,
   emailIcon: null,
+  stripWrapperFormatting: true,
+  fetchTrackingPixels: true,
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
@@ -85,6 +88,7 @@ const makeInMemoryFeedRepositoryLayer = (state: TestHarnessState) => {
           author: params.author,
           title: params.title,
           content: params.content,
+          rawContent: params.rawContent ?? null,
           alternateFeedUrl: params.alternateFeedUrl,
           enclosures: params.enclosures.map((enc) => ({
             id: nextEnclosureId++,
@@ -126,11 +130,20 @@ const makeTestLayer = (state: TestHarnessState) => {
     }),
   );
   const repoLayer = makeInMemoryFeedRepositoryLayer(state);
+  const httpClientLayer = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(request, new Response("", { status: 200 })),
+      ),
+    ),
+  );
   const baseLayer = Layer.mergeAll(
     configLayer,
     repoLayer,
     InMemoryEnclosureStorageLive,
     NoopWebSubHubLive,
+    httpClientLayer,
   );
   const ingestorLayer = EmailIngestorLive.pipe(Layer.provide(baseLayer));
   const smtpLayer = makeSmtpServerLayer({ host: "127.0.0.1", port: 0 }).pipe(

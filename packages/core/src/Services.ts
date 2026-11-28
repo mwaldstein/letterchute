@@ -18,6 +18,8 @@ export interface CreateFeedParams {
   readonly feedId: string;
   readonly inboxId: string;
   readonly createdAt: string;
+  readonly stripWrapperFormatting?: boolean | undefined;
+  readonly fetchTrackingPixels?: boolean | undefined;
 }
 
 export interface CreateEntryEnclosureInput {
@@ -34,8 +36,16 @@ export interface CreateEntryParams {
   readonly author: string | null;
   readonly title: string;
   readonly content: string;
+  readonly rawContent?: string | null | undefined;
   readonly alternateFeedUrl: string | null;
   readonly enclosures: ReadonlyArray<CreateEntryEnclosureInput>;
+}
+
+export interface UpdateFeedPatch {
+  readonly title: string;
+  readonly icon: string | null;
+  readonly stripWrapperFormatting?: boolean | undefined;
+  readonly fetchTrackingPixels?: boolean | undefined;
 }
 
 export interface FeedRepositoryShape {
@@ -53,7 +63,7 @@ export interface FeedRepositoryShape {
   ) => Effect.Effect<Option.Option<Feed>, StorageError>;
   readonly updateFeed: (
     feedId: string,
-    patch: { readonly title: string; readonly icon: string | null },
+    patch: UpdateFeedPatch,
   ) => Effect.Effect<Feed, FeedNotFoundError | StorageError>;
   readonly updateFeedEmailIcon: (
     feedDbId: number,

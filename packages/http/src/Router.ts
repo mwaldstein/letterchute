@@ -202,6 +202,27 @@ const validateIcon = (
   }
 };
 
+const parseOptionalBoolean = (
+  raw: unknown,
+  fieldName: string,
+  treatMissingAsFalse: boolean,
+): boolean | undefined | { readonly error: string } => {
+  if (raw === undefined || raw === null) {
+    return treatMissingAsFalse ? false : undefined;
+  }
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const lower = raw.trim().toLowerCase();
+    if (lower === "true" || lower === "1" || lower === "on" || lower === "yes") {
+      return true;
+    }
+    if (lower === "false" || lower === "0" || lower === "off" || lower === "no" || lower === "") {
+      return false;
+    }
+  }
+  return { error: `${fieldName} must be a boolean.` };
+};
+
 const computeWeakEtag = (content: string): string => {
   const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 32);
   return `W/"${hash}"`;
@@ -455,8 +476,53 @@ export const AtomizeHttpRoutesLive: Layer.Layer<
             );
           }
 
+          const isSettingsForm =
+            bodyResult.success["_settingsForm"] === "1" ||
+            bodyResult.success["_settingsForm"] === "true";
+
+          const stripResult = parseOptionalBoolean(
+            bodyResult.success["stripWrapperFormatting"],
+            "stripWrapperFormatting",
+            isSettingsForm,
+          );
+          if (
+            stripResult !== undefined &&
+            typeof stripResult !== "boolean"
+          ) {
+            if (respondJson) {
+              return jsonResponse({ error: stripResult.error }, 400);
+            }
+            return HttpServerResponse.redirect(
+              `/feeds/${encodeURIComponent(feedId)}?error=${encodeURIComponent(stripResult.error)}`,
+              { status: 303 },
+            );
+          }
+
+          const pixelResult = parseOptionalBoolean(
+            bodyResult.success["fetchTrackingPixels"],
+            "fetchTrackingPixels",
+            isSettingsForm,
+          );
+          if (
+            pixelResult !== undefined &&
+            typeof pixelResult !== "boolean"
+          ) {
+            if (respondJson) {
+              return jsonResponse({ error: pixelResult.error }, 400);
+            }
+            return HttpServerResponse.redirect(
+              `/feeds/${encodeURIComponent(feedId)}?error=${encodeURIComponent(pixelResult.error)}`,
+              { status: 303 },
+            );
+          }
+
           const updated = yield* repo
-            .updateFeed(feedId, { title: titleResult, icon: iconResult })
+            .updateFeed(feedId, {
+              title: titleResult,
+              icon: iconResult,
+              stripWrapperFormatting: stripResult,
+              fetchTrackingPixels: pixelResult,
+            })
             .pipe(
               Effect.map(Option.some),
               Effect.catchTag("FeedNotFoundError", () =>
@@ -558,7 +624,15 @@ export const AtomizeHttpRoutesLive: Layer.Layer<
             return notFoundResponse(request, config);
           }
 
-          return htmlResponse(entryOpt.value.content, {
+          const searchParams = yield* HttpServerRequest.ParsedSearchParams;
+          const rawParam = getSingleParam(searchParams, "raw");
+          const wantRaw = rawParam === "1" || rawParam === "true";
+          const htmlBody =
+            wantRaw && entryOpt.value.rawContent !== null
+              ? entryOpt.value.rawContent
+              : entryOpt.value.content;
+
+          return htmlResponse(htmlBody, {
             status: 200,
             headers: {
               "content-security-policy": ENTRY_CSP,

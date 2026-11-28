@@ -1,4 +1,4 @@
-import { StorageError } from "@atomize/core";
+import { StorageError, stripEmailWrapperFormatting } from "@atomize/core";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -57,6 +57,8 @@ const migrateFromKillTheNewsletter = (
             title TEXT NOT NULL,
             icon TEXT,
             emailIcon TEXT,
+            stripWrapperFormatting INTEGER NOT NULL DEFAULT 1,
+            fetchTrackingPixels INTEGER NOT NULL DEFAULT 1,
             createdAt TEXT NOT NULL
           )
         `;
@@ -70,6 +72,7 @@ const migrateFromKillTheNewsletter = (
             author TEXT,
             title TEXT NOT NULL,
             content TEXT NOT NULL,
+            rawContent TEXT,
             alternateFeedUrl TEXT
           )
         `;
@@ -112,20 +115,35 @@ const migrateFromKillTheNewsletter = (
           : "?";
 
         yield* sql.unsafe(
-          `INSERT INTO _atomize_feeds (id, feedId, inboxId, title, icon, emailIcon, createdAt)
-           SELECT f.id, f.externalId, f.externalId, f.title, ${iconExpr}, ${emailIconExpr}, ${createdAtExpr}
+          `INSERT INTO _atomize_feeds (id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
+           SELECT f.id, f.externalId, f.externalId, f.title, ${iconExpr}, ${emailIconExpr}, 1, 1, ${createdAtExpr}
            FROM feeds f`,
           [nowIso],
         );
 
         if (hasFeedEntries) {
           const authorExpr = entryColumns.has("author") ? "e.author" : "NULL";
-          yield* sql.unsafe(
-            `INSERT INTO _atomize_feedEntries (id, publicId, feedDbId, createdAt, author, title, content, alternateFeedUrl)
-             SELECT e.id, e.externalId, e.feed, e.createdAt, ${authorExpr}, e.title, e.content, NULL
+          const legacyEntries = yield* sql.unsafe<{
+            readonly id: number;
+            readonly externalId: string;
+            readonly feed: number;
+            readonly createdAt: string;
+            readonly author: string | null;
+            readonly title: string;
+            readonly content: string;
+          }>(
+            `SELECT e.id, e.externalId, e.feed, e.createdAt, ${authorExpr} AS author, e.title, e.content
              FROM feedEntries e
              WHERE EXISTS (SELECT 1 FROM _atomize_feeds f WHERE f.id = e.feed)`,
           );
+          for (const entry of legacyEntries) {
+            const rawHtml = String(entry.content);
+            const cleanedHtml = stripEmailWrapperFormatting(rawHtml);
+            yield* sql`
+              INSERT INTO _atomize_feedEntries (id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
+              VALUES (${Number(entry.id)}, ${String(entry.externalId)}, ${Number(entry.feed)}, ${String(entry.createdAt)}, ${entry.author === null || entry.author === undefined ? null : String(entry.author)}, ${String(entry.title)}, ${cleanedHtml}, ${rawHtml}, ${null})
+            `;
+          }
         }
 
         if (hasEnclosures) {
@@ -231,6 +249,8 @@ export const runMigrations: Effect.Effect<
       title TEXT NOT NULL,
       icon TEXT,
       emailIcon TEXT,
+      stripWrapperFormatting INTEGER NOT NULL DEFAULT 1,
+      fetchTrackingPixels INTEGER NOT NULL DEFAULT 1,
       createdAt TEXT NOT NULL
     )
   `;
@@ -246,12 +266,26 @@ export const runMigrations: Effect.Effect<
       author TEXT,
       title TEXT NOT NULL,
       content TEXT NOT NULL,
+      rawContent TEXT,
       alternateFeedUrl TEXT
     )
   `;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedEntries_feedDbId ON feedEntries(feedDbId)`;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedEntries_publicId ON feedEntries(publicId)`;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedEntries_createdAt ON feedEntries(createdAt)`;
+
+  // Idempotent forward column additions for existing Atomize databases
+  const currentFeedColumns = yield* getTableColumns(sql, "feeds");
+  if (!currentFeedColumns.has("stripWrapperFormatting")) {
+    yield* sql`ALTER TABLE feeds ADD COLUMN stripWrapperFormatting INTEGER NOT NULL DEFAULT 1`;
+  }
+  if (!currentFeedColumns.has("fetchTrackingPixels")) {
+    yield* sql`ALTER TABLE feeds ADD COLUMN fetchTrackingPixels INTEGER NOT NULL DEFAULT 1`;
+  }
+  const currentEntryColumns = yield* getTableColumns(sql, "feedEntries");
+  if (!currentEntryColumns.has("rawContent")) {
+    yield* sql`ALTER TABLE feedEntries ADD COLUMN rawContent TEXT`;
+  }
 
   yield* sql`
     CREATE TABLE IF NOT EXISTS feedEntryEnclosures (

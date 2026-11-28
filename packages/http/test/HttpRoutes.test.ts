@@ -47,6 +47,8 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
               title: params.title,
               icon: null,
               emailIcon: null,
+              stripWrapperFormatting: params.stripWrapperFormatting ?? true,
+              fetchTrackingPixels: params.fetchTrackingPixels ?? true,
               createdAt: params.createdAt,
             };
             yield* Ref.update(feedsRef, (map) => {
@@ -88,6 +90,10 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
               ...existing,
               title: patch.title,
               icon: patch.icon,
+              stripWrapperFormatting:
+                patch.stripWrapperFormatting ?? existing.stripWrapperFormatting,
+              fetchTrackingPixels:
+                patch.fetchTrackingPixels ?? existing.fetchTrackingPixels,
             };
             yield* Ref.update(feedsRef, (map) => {
               const next = new Map(map);
@@ -148,6 +154,7 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
               author: params.author,
               title: params.title,
               content: params.content,
+              rawContent: params.rawContent ?? null,
               alternateFeedUrl: params.alternateFeedUrl,
               enclosures: params.enclosures.map((enc, idx) => ({
                 id: id * 100 + idx,

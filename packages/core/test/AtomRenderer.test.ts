@@ -20,6 +20,8 @@ const makeFeed = (overrides?: Partial<Feed>): Feed => ({
   title: "Weekly Tech Digest",
   icon: null,
   emailIcon: "https://newsletter.example.org/favicon.ico",
+  stripWrapperFormatting: true,
+  fetchTrackingPixels: true,
   createdAt: "2026-01-15T10:00:00.000Z",
   ...overrides,
 });
@@ -34,6 +36,7 @@ const makeEntry = (
   author: "editor@newsletter.example.org",
   title: "Issue #42",
   content: "<p>Hello subscribers!</p>",
+  rawContent: null,
   alternateFeedUrl: null,
   enclosures: [],
   ...overrides,

@@ -19,6 +19,8 @@ export const FeedSchema = Schema.Struct({
   title: Schema.String,
   icon: Schema.NullOr(Schema.String),
   emailIcon: Schema.NullOr(Schema.String),
+  stripWrapperFormatting: Schema.Boolean,
+  fetchTrackingPixels: Schema.Boolean,
   createdAt: Schema.String,
 });
 
@@ -38,6 +40,7 @@ export const FeedEntryWithEnclosuresSchema = Schema.Struct({
   author: Schema.NullOr(Schema.String),
   title: Schema.String,
   content: Schema.String,
+  rawContent: Schema.NullOr(Schema.String),
   alternateFeedUrl: Schema.NullOr(Schema.String),
   enclosures: Schema.Array(EnclosureSchema),
 });

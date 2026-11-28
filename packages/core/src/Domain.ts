@@ -1,0 +1,152 @@
+import crypto from "node:crypto";
+import { Schema } from "effect";
+
+export const FeedIdSchema = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-zA-Z0-9]{8,64}$/)),
+);
+export const InboxIdSchema = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-zA-Z0-9]{8,64}$/)),
+);
+
+export const FeedTitleSchema = Schema.String.pipe(
+  Schema.check(Schema.isMinLength(1)),
+  Schema.check(Schema.isMaxLength(200)),
+);
+
+export const CreateFeedInputSchema = Schema.Struct({
+  title: FeedTitleSchema,
+});
+
+export const UpdateFeedInputSchema = Schema.Struct({
+  title: FeedTitleSchema,
+  icon: Schema.NullOr(Schema.String),
+});
+
+export interface Feed {
+  readonly id: number;
+  readonly feedId: string;
+  readonly inboxId: string;
+  readonly title: string;
+  readonly icon: string | null;
+  readonly emailIcon: string | null;
+  readonly createdAt: string;
+}
+
+export interface Enclosure {
+  readonly id: number;
+  readonly publicId: string;
+  readonly mimeType: string;
+  readonly length: number;
+  readonly filename: string;
+}
+
+export interface FeedEntry {
+  readonly id: number;
+  readonly publicId: string;
+  readonly feedDbId: number;
+  readonly createdAt: string;
+  readonly author: string | null;
+  readonly title: string;
+  readonly content: string;
+  readonly alternateFeedUrl: string | null;
+}
+
+export interface FeedEntryWithEnclosures extends FeedEntry {
+  readonly enclosures: ReadonlyArray<Enclosure>;
+}
+
+export interface WebSubSubscription {
+  readonly id: number;
+  readonly feedDbId: number;
+  readonly createdAt: string;
+  readonly callback: string;
+  readonly secret: string | null;
+}
+
+export interface AtomizeConfig {
+  readonly hostname: string;
+  readonly baseUrl: string;
+  readonly environment: "production" | "development";
+  readonly maxFeedBytes: number;
+  readonly maxEmailBytes: number;
+  readonly entryRetentionDays: number;
+  readonly webSubLeaseSeconds: number;
+  readonly webSubMaxSubscriptionsPerFeed: number;
+  readonly blockedSenderDomains: ReadonlyArray<string>;
+}
+
+export const defaultAtomizeConfig = (
+  overrides?: Partial<AtomizeConfig>,
+): AtomizeConfig => {
+  const hostname = overrides?.hostname ?? "localhost";
+  const environment = overrides?.environment ?? "development";
+  const defaultBaseUrl =
+    environment === "development"
+      ? `http://${hostname}:3000`
+      : `https://${hostname}`;
+  return {
+    hostname,
+    baseUrl: (overrides?.baseUrl ?? defaultBaseUrl).replace(/\/+$/, ""),
+    environment,
+    maxFeedBytes: overrides?.maxFeedBytes ?? 512 * 1024,
+    maxEmailBytes: overrides?.maxEmailBytes ?? 512 * 1024,
+    entryRetentionDays: overrides?.entryRetentionDays ?? 30,
+    webSubLeaseSeconds: overrides?.webSubLeaseSeconds ?? 24 * 60 * 60,
+    webSubMaxSubscriptionsPerFeed:
+      overrides?.webSubMaxSubscriptionsPerFeed ?? 10,
+    blockedSenderDomains: overrides?.blockedSenderDomains ?? [
+      "blogtrottr.com",
+      "feedrabbit.com",
+    ],
+  };
+};
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+export const generatePublicId = (length = 32): string => {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += ALPHABET[bytes[i]! % ALPHABET.length];
+  }
+  return out;
+};
+
+export const sanitizeFilename = (
+  filename: string | null | undefined,
+): string => {
+  if (!filename || filename.trim() === "") return "untitled";
+  const cleaned = filename.replaceAll(/[^A-Za-z0-9_.-]/g, "-");
+  return cleaned.length > 0 ? cleaned.slice(0, 128) : "untitled";
+};
+
+export const feedEmailAddress = (
+  feed: Pick<Feed, "inboxId">,
+  config: Pick<AtomizeConfig, "hostname">,
+): string => `${feed.inboxId}@${config.hostname}`;
+
+export const feedAtomUrl = (
+  feed: Pick<Feed, "feedId">,
+  config: Pick<AtomizeConfig, "baseUrl">,
+): string => `${config.baseUrl}/feeds/${feed.feedId}.xml`;
+
+export const feedSettingsUrl = (
+  feed: Pick<Feed, "feedId">,
+  config: Pick<AtomizeConfig, "baseUrl">,
+): string => `${config.baseUrl}/feeds/${feed.feedId}`;
+
+export const feedWebSubUrl = (
+  feed: Pick<Feed, "feedId">,
+  config: Pick<AtomizeConfig, "baseUrl">,
+): string => `${config.baseUrl}/feeds/${feed.feedId}/websub`;
+
+export const entryAlternateUrl = (
+  feed: Pick<Feed, "feedId">,
+  entry: Pick<FeedEntry, "publicId">,
+  config: Pick<AtomizeConfig, "baseUrl">,
+): string => `${config.baseUrl}/feeds/${feed.feedId}/entries/${entry.publicId}.html`;
+
+export const enclosureFileUrl = (
+  enclosure: Pick<Enclosure, "publicId" | "filename">,
+  config: Pick<AtomizeConfig, "baseUrl">,
+): string => `${config.baseUrl}/files/${enclosure.publicId}/${enclosure.filename}`;

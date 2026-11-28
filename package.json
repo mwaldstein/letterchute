@@ -1,0 +1,26 @@
+{
+  "name": "atomize",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Convert email newsletters into Atom feeds — modular, Effect-TS native re-implementation of Kill the Newsletter!",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "pnpm --filter @atomize/app dev",
+    "start": "pnpm --filter @atomize/app start"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.7",
+    "@types/node": "^24.0.0",
+    "@types/smtp-server": "^3.5.13",
+    "nodemailer": "^7.0.0",
+    "@types/nodemailer": "^6.4.17",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

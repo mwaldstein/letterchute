@@ -1,0 +1,16 @@
+{
+  "name": "@atomize/core",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "effect": "4.1.7",
+    "linkedom": "^0.18.14",
+    "postal-mime": "^4.1.4"
+  }
+}

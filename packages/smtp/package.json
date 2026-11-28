@@ -1,0 +1,16 @@
+{
+  "name": "@atomize/smtp",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@atomize/core": "workspace:*",
+    "effect": "4.1.7",
+    "smtp-server": "^3.21.1"
+  }
+}

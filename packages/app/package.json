@@ -1,0 +1,19 @@
+{
+  "name": "@atomize/app",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@atomize/core": "workspace:*",
+    "@atomize/http": "workspace:*",
+    "@atomize/smtp": "workspace:*",
+    "@atomize/sql-sqlite": "workspace:*",
+    "@atomize/web": "workspace:*",
+    "@effect/platform-node": "4.1.7",
+    "@effect/sql-sqlite-node": "4.1.7",
+    "effect": "4.1.7"
+  }
+}

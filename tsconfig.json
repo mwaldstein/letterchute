@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@atomize/core": ["./packages/core/src/index.ts"],
+      "@atomize/sql-sqlite": ["./packages/sql-sqlite/src/index.ts"],
+      "@atomize/smtp": ["./packages/smtp/src/index.ts"],
+      "@atomize/http": ["./packages/http/src/index.ts"],
+      "@atomize/web": ["./packages/web/src/index.ts"],
+      "@atomize/app": ["./packages/app/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/sql-sqlite" },
+    { "path": "./packages/smtp" },
+    { "path": "./packages/http" },
+    { "path": "./packages/web" },
+    { "path": "./packages/app" }
+  ]
+}

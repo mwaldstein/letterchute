@@ -1,0 +1,17 @@
+{
+  "name": "@atomize/sql-sqlite",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@atomize/core": "workspace:*",
+    "@effect/platform-node": "4.1.7",
+    "@effect/sql-sqlite-node": "4.1.7",
+    "effect": "4.1.7"
+  }
+}

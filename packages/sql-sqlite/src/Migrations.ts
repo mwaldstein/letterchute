@@ -1,6 +1,7 @@
 import { StorageError, stripEmailWrapperFormatting } from "@atomize/core";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
+import { ktnMigrations, upgradeKtnSchema } from "./KtnMigrations.js";
 
 interface TableInfoRow {
   readonly name: string;
@@ -12,43 +13,53 @@ interface CountRow {
 
 const getTableColumns = (
   sql: SqlClient.SqlClient,
-  tableName:
-    | "feeds"
-    | "feedEntries"
-    | "feedEntryEnclosures"
-    | "feedEntryEnclosureLinks"
-    | "feedWebSubSubscriptions",
+  tableName: "feeds" | "feedEntries",
 ) =>
   sql
     .unsafe<TableInfoRow>(`PRAGMA table_info("${tableName}")`)
     .pipe(Effect.map((rows) => new Set(rows.map((row) => String(row.name)))));
 
-const migrateFromKillTheNewsletter = (
-  sql: SqlClient.SqlClient,
-  feedColumns: ReadonlySet<string>,
-) =>
+const checkForeignKeys = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
-    const entryColumns = yield* getTableColumns(sql, "feedEntries");
-    const enclosureColumns = yield* getTableColumns(sql, "feedEntryEnclosures");
-    const linkColumns = yield* getTableColumns(sql, "feedEntryEnclosureLinks");
-    const webSubColumns = yield* getTableColumns(
-      sql,
-      "feedWebSubSubscriptions",
-    );
+    const violations = yield* sql`PRAGMA foreign_key_check`;
+    if (violations.length > 0) {
+      return yield* Effect.fail(
+        new StorageError({
+          operation: "runMigrations",
+          cause: new Error(`KTN import encountered ${violations.length} foreign key violations`),
+        }),
+      );
+    }
+  });
 
-    const hasFeedEntries = entryColumns.size > 0;
-    const hasEnclosures = enclosureColumns.size > 0;
-    const hasEnclosureLinks = linkColumns.size > 0;
-    const hasWebSubSubscriptions = webSubColumns.size > 0;
-
+const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
     const nowIso = new Date().toISOString();
 
-    // SQLite ignores PRAGMA foreign_keys changes inside a transaction,
-    // so toggle it around the table-rebuild transaction.
+    // SQLite ignores foreign_keys changes inside a transaction.
     yield* sql`PRAGMA foreign_keys = OFF`;
-
     const counts = yield* sql.withTransaction(
       Effect.gen(function* () {
+        const [version] = yield* sql<{ readonly user_version: number }>`PRAGMA user_version`;
+        const fromVersion = version?.user_version ?? 0;
+        const expectedIdColumn =
+          fromVersion === 1 ? "reference" : fromVersion < 8 ? "externalId" : "publicId";
+        const columns = yield* getTableColumns(sql, "feeds");
+        if (
+          fromVersion < 1 ||
+          fromVersion > ktnMigrations.length ||
+          !columns.has(expectedIdColumn)
+        ) {
+          return yield* Effect.fail(
+            new StorageError({
+              operation: "runMigrations",
+              cause: new Error(`Unsupported KTN schema (SQLite user_version ${fromVersion})`),
+            }),
+          );
+        }
+        yield* checkForeignKeys(sql);
+        yield* upgradeKtnSchema(sql, fromVersion);
+
         yield* sql`
           CREATE TABLE _atomize_feeds (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,72 +117,46 @@ const migrateFromKillTheNewsletter = (
           )
         `;
 
-        const iconExpr = feedColumns.has("icon") ? "f.icon" : "NULL";
-        const emailIconExpr = feedColumns.has("emailIcon")
-          ? "f.emailIcon"
-          : "NULL";
-        const createdAtExpr = hasFeedEntries
-          ? "COALESCE((SELECT MIN(e.createdAt) FROM feedEntries e WHERE e.feed = f.id), ?)"
-          : "?";
+        yield* sql`
+          INSERT INTO _atomize_feeds (id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
+          SELECT f.id, f.publicId, f.publicId, f.title, f.icon, f.emailIcon, 1, 1,
+            COALESCE((SELECT MIN(e.createdAt) FROM feedEntries e WHERE e.feed = f.id), ${nowIso})
+          FROM feeds f
+        `;
 
-        yield* sql.unsafe(
-          `INSERT INTO _atomize_feeds (id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
-           SELECT f.id, f.externalId, f.externalId, f.title, ${iconExpr}, ${emailIconExpr}, 1, 1, ${createdAtExpr}
-           FROM feeds f`,
-          [nowIso],
-        );
-
-        if (hasFeedEntries) {
-          const authorExpr = entryColumns.has("author") ? "e.author" : "NULL";
-          const legacyEntries = yield* sql.unsafe<{
-            readonly id: number;
-            readonly externalId: string;
-            readonly feed: number;
-            readonly createdAt: string;
-            readonly author: string | null;
-            readonly title: string;
-            readonly content: string;
-          }>(
-            `SELECT e.id, e.externalId, e.feed, e.createdAt, ${authorExpr} AS author, e.title, e.content
-             FROM feedEntries e
-             WHERE EXISTS (SELECT 1 FROM _atomize_feeds f WHERE f.id = e.feed)`,
-          );
-          for (const entry of legacyEntries) {
-            const rawHtml = String(entry.content);
-            const cleanedHtml = stripEmailWrapperFormatting(rawHtml);
-            yield* sql`
-              INSERT INTO _atomize_feedEntries (id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
-              VALUES (${Number(entry.id)}, ${String(entry.externalId)}, ${Number(entry.feed)}, ${String(entry.createdAt)}, ${entry.author === null || entry.author === undefined ? null : String(entry.author)}, ${String(entry.title)}, ${cleanedHtml}, ${rawHtml}, ${null})
-            `;
-          }
-        }
-
-        if (hasEnclosures) {
+        const legacyEntries = yield* sql<{
+          readonly id: number;
+          readonly publicId: string;
+          readonly feed: number;
+          readonly createdAt: string;
+          readonly author: string | null;
+          readonly title: string;
+          readonly content: string;
+        }>`
+          SELECT id, publicId, feed, createdAt, author, title, content FROM feedEntries
+        `;
+        for (const entry of legacyEntries) {
+          const cleanedHtml = stripEmailWrapperFormatting(entry.content);
           yield* sql`
-            INSERT INTO _atomize_feedEntryEnclosures (id, publicId, mimeType, length, filename)
-            SELECT id, externalId, type, length, name
-            FROM feedEntryEnclosures
+            INSERT INTO _atomize_feedEntries (id, publicId, feedDbId, createdAt, author, title, content, rawContent)
+            VALUES (${entry.id}, ${entry.publicId}, ${entry.feed}, ${entry.createdAt}, ${entry.author}, ${entry.title}, ${cleanedHtml}, ${entry.content})
           `;
         }
 
-        if (hasEnclosureLinks && hasFeedEntries && hasEnclosures) {
-          yield* sql`
-            INSERT INTO _atomize_feedEntryEnclosureLinks (id, feedEntryId, enclosureId)
-            SELECT l.id, l.feedEntry, l.feedEntryEnclosure
-            FROM feedEntryEnclosureLinks l
-            WHERE EXISTS (SELECT 1 FROM _atomize_feedEntries e WHERE e.id = l.feedEntry)
-              AND EXISTS (SELECT 1 FROM _atomize_feedEntryEnclosures enc WHERE enc.id = l.feedEntryEnclosure)
-          `;
-        }
+        yield* sql`
+          INSERT INTO _atomize_feedEntryEnclosures (id, publicId, mimeType, length, filename)
+          SELECT id, publicId, type, length, name FROM feedEntryEnclosures
+        `;
 
-        if (hasWebSubSubscriptions) {
-          yield* sql`
-            INSERT INTO _atomize_feedWebSubSubscriptions (id, feedDbId, createdAt, callback, secret)
-            SELECT s.id, s.feed, s.createdAt, s.callback, s.secret
-            FROM feedWebSubSubscriptions s
-            WHERE EXISTS (SELECT 1 FROM _atomize_feeds f WHERE f.id = s.feed)
-          `;
-        }
+        yield* sql`
+          INSERT INTO _atomize_feedEntryEnclosureLinks (id, feedEntryId, enclosureId)
+          SELECT id, feedEntry, feedEntryEnclosure FROM feedEntryEnclosureLinks
+        `;
+
+        yield* sql`
+          INSERT INTO _atomize_feedWebSubSubscriptions (id, feedDbId, createdAt, callback, secret)
+          SELECT id, feed, createdAt, callback, secret FROM feedWebSubSubscriptions
+        `;
 
         const feedCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feeds`;
         const entryCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feedEntries`;
@@ -182,7 +167,6 @@ const migrateFromKillTheNewsletter = (
         yield* sql`DROP TABLE IF EXISTS feedEntryEnclosures`;
         yield* sql`DROP TABLE IF EXISTS feedWebSubSubscriptions`;
         yield* sql`DROP TABLE IF EXISTS feedEntries`;
-        yield* sql`DROP TABLE IF EXISTS feedVisualizations`;
         yield* sql`DROP TABLE IF EXISTS _backgroundJobs`;
         yield* sql`DROP TABLE IF EXISTS feeds`;
 
@@ -192,6 +176,8 @@ const migrateFromKillTheNewsletter = (
         yield* sql`ALTER TABLE _atomize_feedEntryEnclosureLinks RENAME TO feedEntryEnclosureLinks`;
         yield* sql`ALTER TABLE _atomize_feedWebSubSubscriptions RENAME TO feedWebSubSubscriptions`;
 
+        yield* checkForeignKeys(sql);
+
         return {
           feeds: Number(feedCountRows[0]?.count ?? 0),
           entries: Number(entryCountRows[0]?.count ?? 0),
@@ -199,23 +185,7 @@ const migrateFromKillTheNewsletter = (
           webSubSubscriptions: Number(webSubCountRows[0]?.count ?? 0),
         };
       }),
-    );
-
-    yield* sql`PRAGMA foreign_keys = ON`;
-
-    const fkErrors = yield* sql.unsafe<Record<string, unknown>>(
-      "PRAGMA foreign_key_check",
-    );
-    if (fkErrors.length > 0) {
-      return yield* Effect.fail(
-        new StorageError({
-          operation: "runMigrations",
-          cause: new Error(
-            `Foreign key integrity check failed after KTN migration (${fkErrors.length} violations)`,
-          ),
-        }),
-      );
-    }
+    ).pipe(Effect.ensuring(sql`PRAGMA foreign_keys = ON`.pipe(Effect.orDie)));
 
     yield* Effect.logInfo(
       "Migrated Kill the Newsletter database to Atomize schema",
@@ -233,10 +203,9 @@ export const runMigrations: Effect.Effect<
 
   const existingFeedColumns = yield* getTableColumns(sql, "feeds");
   if (
-    existingFeedColumns.has("externalId") &&
-    !existingFeedColumns.has("feedId")
+    existingFeedColumns.size > 0 && !existingFeedColumns.has("feedId")
   ) {
-    yield* migrateFromKillTheNewsletter(sql, existingFeedColumns);
+    yield* migrateFromKillTheNewsletter(sql);
   } else {
     yield* sql`PRAGMA foreign_keys = ON`;
   }

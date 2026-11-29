@@ -69,6 +69,24 @@ docker run -d \
 | `ATOMIZE_RETENTION_DAYS` | `30` | Entry TTL in days (when `ATOMIZE_RETENTION_MODE=duration`) |
 | `ATOMIZE_RETENTION_COUNT` | `50` | Max entries kept per feed (when `ATOMIZE_RETENTION_MODE=quantity`) |
 
+## Importing Kill the Newsletter data
+
+Atomize upgrades KTN 2.x databases with SQLite schema versions 1–9 through
+the pinned KTN v2.1.3 migrations, then converts that schema to Atomize. The
+schema version is SQLite's `PRAGMA user_version`, which is separate from the
+KTN release number. The importer rejects newer schema versions until their
+upstream migrations and conversion have been verified.
+
+Stop KTN and take a consistent SQLite backup. Put a copy named
+`kill-the-newsletter.db` and the associated `files/` directory in a separate
+Atomize data directory before the first startup. Use
+`ATOMIZE_RETENTION_MODE=all` for the rehearsal so you can compare the imported
+history before applying a retention policy.
+
+When updating the KTN baseline, append upstream schema migrations in version
+order in [KtnMigrations.ts](packages/sql-sqlite/src/KtnMigrations.ts), update the
+conversion for the new final schema, and extend the import test matrix.
+
 ## License
 
 MIT — see [LICENSE](./LICENSE). Inspired by [Kill the Newsletter!](https://github.com/leafac/kill-the-newsletter) by Leandro Facchinetti.

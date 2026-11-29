@@ -21,6 +21,8 @@ import {
   runMigrations,
 } from "../src/index.js";
 
+import { upgradeKtnSchema } from "../src/KtnMigrations.js";
+
 const runWithSqlite = <A, E>(
   effect: Effect.Effect<A, E, FeedRepository>,
 ): Promise<A> =>
@@ -506,69 +508,17 @@ describe("SqliteFeedRepository", () => {
     );
   });
 
-  it("automatically forward-migrates a Kill the Newsletter SQLite database in place", async () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])("imports KTN SQLite schema version %i", async (version) => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-ktn-mig-"));
     const dbPath = path.join(tmpDir, "atomize.db");
 
     try {
-      // Seed a legacy KTN v7 database using raw SqliteClient
+      const idColumn = version === 1 ? "reference" : version < 8 ? "externalId" : "publicId";
+      const entriesTable = version === 1 ? "entries" : "feedEntries";
       await Effect.runPromise(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
-          yield* sql`PRAGMA user_version = 7`;
-          yield* sql`
-            CREATE TABLE "feeds" (
-              "id" integer primary key autoincrement,
-              "externalId" text not null unique,
-              "title" text not null,
-              "emailIcon" text null,
-              "icon" text null
-            ) strict
-          `;
-          yield* sql`
-            CREATE TABLE "feedEntries" (
-              "id" integer primary key autoincrement,
-              "externalId" text not null unique,
-              "feed" integer not null references "feeds",
-              "createdAt" text not null,
-              "title" text not null,
-              "content" text not null,
-              "author" text null
-            ) strict
-          `;
-          yield* sql`
-            CREATE TABLE "feedEntryEnclosures" (
-              "id" integer primary key autoincrement,
-              "externalId" text not null unique,
-              "type" text not null,
-              "length" integer not null,
-              "name" text not null
-            ) strict
-          `;
-          yield* sql`
-            CREATE TABLE "feedEntryEnclosureLinks" (
-              "id" integer primary key autoincrement,
-              "feedEntry" integer not null references "feedEntries",
-              "feedEntryEnclosure" integer not null references "feedEntryEnclosures"
-            ) strict
-          `;
-          yield* sql`
-            CREATE TABLE "feedWebSubSubscriptions" (
-              "id" integer primary key autoincrement,
-              "feed" integer not null references "feeds",
-              "createdAt" text not null,
-              "callback" text not null,
-              "secret" text null,
-              unique ("feed", "callback")
-            ) strict
-          `;
-          yield* sql`
-            CREATE TABLE "feedVisualizations" (
-              "id" integer primary key autoincrement,
-              "feed" integer not null references "feeds",
-              "createdAt" text not null
-            ) strict
-          `;
+          yield* upgradeKtnSchema(sql, 0, version);
           yield* sql`
             CREATE TABLE "_backgroundJobs" (
               "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -581,33 +531,43 @@ describe("SqliteFeedRepository", () => {
           `;
 
           yield* sql`
-            INSERT INTO feeds (id, externalId, title, emailIcon, icon)
+            INSERT INTO feeds (id, ${sql(idColumn)}, title)
             VALUES
-              (4, 'legacyfeed000000001', 'Example Maritime News', 'https://mail.example/favicon.ico', 'https://maritime.example/icon.png'),
-              (9, 'emptyfeed00000000000', 'Empty Feed', NULL, NULL)
+              (4, 'legacyfeed000000001', 'Example Maritime News'),
+              (9, 'emptyfeed00000000000', 'Empty Feed')
           `;
           yield* sql`
-            INSERT INTO feedEntries (id, externalId, feed, createdAt, title, content, author)
+            INSERT INTO ${sql(entriesTable)} (id, ${sql(idColumn)}, feed, createdAt, title, content)
             VALUES
-              (101, 'entryolder0000000001', 4, '2025-05-10T17:25:34.132Z', 'Older Issue', '<p>Old</p>', 'editor@maritime.example'),
-              (102, 'entrynewer0000000002', 4, '2026-11-28T14:00:18.125Z', 'Newer Issue', '<p>New</p>', NULL)
+              (101, 'entryolder0000000001', 4, '2025-05-10T17:25:34.132Z', 'Older Issue', '<p>Old</p>'),
+              (102, 'entrynewer0000000002', 4, '2026-11-28T14:00:18.125Z', 'Newer Issue', '<p>New</p>')
           `;
-          yield* sql`
-            INSERT INTO feedEntryEnclosures (id, externalId, type, length, name)
-            VALUES (55, 'encpublicid000000001', 'application/pdf', 2048, 'brief.pdf')
-          `;
-          yield* sql`
-            INSERT INTO feedEntryEnclosureLinks (id, feedEntry, feedEntryEnclosure)
-            VALUES (77, 102, 55)
-          `;
-          yield* sql`
-            INSERT INTO feedWebSubSubscriptions (id, feed, createdAt, callback, secret)
-            VALUES (12, 4, '2026-11-28T10:00:00.000Z', 'https://reader.example/websub', 'topsecret')
-          `;
-          yield* sql`
-            INSERT INTO feedVisualizations (feed, createdAt)
-            VALUES (4, '2026-11-28T16:00:00.000Z')
-          `;
+          if (version >= 6) {
+            const senderIconColumn = version === 6 ? "icon" : "emailIcon";
+            yield* sql`
+              UPDATE feeds SET ${sql(senderIconColumn)} = 'https://mail.example/favicon.ico' WHERE id = 4
+            `;
+            yield* sql`UPDATE ${sql(entriesTable)} SET author = 'editor@maritime.example' WHERE id = 101`;
+          }
+          if (version >= 7) {
+            yield* sql`UPDATE feeds SET icon = 'https://maritime.example/icon.png' WHERE id = 4`;
+          }
+          if (version >= 5) {
+            yield* sql`
+              INSERT INTO feedEntryEnclosures (id, ${sql(idColumn)}, type, length, name)
+              VALUES (55, 'encpublicid000000001', 'application/pdf', 2048, 'brief.pdf')
+            `;
+            yield* sql`
+              INSERT INTO feedEntryEnclosureLinks (id, feedEntry, feedEntryEnclosure)
+              VALUES (77, 102, 55)
+            `;
+          }
+          if (version >= 4) {
+            yield* sql`
+              INSERT INTO feedWebSubSubscriptions (id, feed, createdAt, callback, secret)
+              VALUES (12, 4, '2026-11-28T10:00:00.000Z', 'https://reader.example/websub', 'topsecret')
+            `;
+          }
         }).pipe(Effect.provide(SqliteClient.layer({ filename: dbPath }))),
       );
 
@@ -617,7 +577,7 @@ describe("SqliteFeedRepository", () => {
           const repo = yield* FeedRepository;
           const sql = yield* SqlClient.SqlClient;
 
-          // Legacy feed is reachable by both feedId and inboxId using original externalId
+          // Legacy feed is reachable by both feedId and inboxId using the original KTN identifier
           const byFeedId = Option.getOrThrow(
             yield* repo.getFeedByFeedId("legacyfeed000000001"),
           );
@@ -627,8 +587,8 @@ describe("SqliteFeedRepository", () => {
           expect(byFeedId).toEqual(byInboxId);
           expect(byFeedId.id).toBe(4);
           expect(byFeedId.title).toBe("Example Maritime News");
-          expect(byFeedId.icon).toBe("https://maritime.example/icon.png");
-          expect(byFeedId.emailIcon).toBe("https://mail.example/favicon.ico");
+          expect(byFeedId.icon).toBe(version >= 7 ? "https://maritime.example/icon.png" : null);
+          expect(byFeedId.emailIcon).toBe(version >= 6 ? "https://mail.example/favicon.ico" : null);
           expect(byFeedId.createdAt).toBe("2025-05-10T17:25:34.132Z");
 
           // Empty feed gets a valid ISO createdAt fallback
@@ -644,7 +604,7 @@ describe("SqliteFeedRepository", () => {
             "entrynewer0000000002",
             "entryolder0000000001",
           ]);
-          expect(entries[0]?.enclosures).toEqual([
+          expect(entries[0]?.enclosures).toEqual(version >= 5 ? [
             {
               id: 55,
               publicId: "encpublicid000000001",
@@ -652,13 +612,13 @@ describe("SqliteFeedRepository", () => {
               length: 2048,
               filename: "brief.pdf",
             },
-          ]);
-          expect(entries[1]?.author).toBe("editor@maritime.example");
+          ] : []);
+          expect(entries[1]?.author).toBe(version >= 6 ? "editor@maritime.example" : null);
           expect(entries[1]?.alternateFeedUrl).toBeNull();
 
           // WebSub subscriptions migrated
           const subs = yield* repo.listWebSubSubscriptions(4);
-          expect(subs).toEqual([
+          expect(subs).toEqual(version >= 4 ? [
             {
               id: 12,
               feedDbId: 4,
@@ -666,7 +626,7 @@ describe("SqliteFeedRepository", () => {
               callback: "https://reader.example/websub",
               secret: "topsecret",
             },
-          ]);
+          ] : []);
 
           // KTN-only tables were dropped
           const legacyTables = yield* sql<{ readonly name: string }>`
@@ -692,15 +652,44 @@ describe("SqliteFeedRepository", () => {
           expect(yield* repo.listEntries(4)).toEqual([]);
           expect(yield* repo.listWebSubSubscriptions(4)).toEqual([]);
           const orphans = yield* repo.findAndDeleteOrphanEnclosures();
-          expect(orphans.map((o) => o.publicId)).toEqual([
+          expect(orphans.map((o) => o.publicId)).toEqual(version >= 5 ? [
             "encpublicid000000001",
-          ]);
+          ] : []);
         }).pipe(Effect.provide(makeSqliteLayer(dbPath))),
       );
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it.each([false, true])(
+    "leaves KTN schema intact when conversion fails (future schema: %s)",
+    async (futureSchema) => {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* upgradeKtnSchema(sql, 0, 7);
+          yield* sql`INSERT INTO feeds (externalId, title) VALUES ('legacy', 'Legacy')`;
+          if (futureSchema) {
+            yield* sql`PRAGMA user_version = 10`;
+          } else {
+            // Force a failure in the Atomize conversion, after the KTN upgrade.
+            yield* sql`CREATE TABLE _atomize_feeds (id INTEGER PRIMARY KEY)`;
+          }
+
+          const result = yield* Effect.result(runMigrations);
+          expect(result._tag).toBe("Failure");
+          const [version] = yield* sql`PRAGMA user_version`;
+          expect(version?.user_version).toBe(futureSchema ? 10 : 7);
+          expect(yield* sql`SELECT externalId FROM feeds`).toEqual([
+            { externalId: "legacy" },
+          ]);
+          const [foreignKeys] = yield* sql`PRAGMA foreign_keys`;
+          expect(foreignKeys?.foreign_keys).toBe(1);
+        }).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" }))),
+      );
+    },
+  );
 });
 
 describe("LocalFsEnclosureStorage", () => {

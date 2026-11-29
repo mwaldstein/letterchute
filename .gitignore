@@ -2,7 +2,13 @@ node_modules/
 dist/
 *.tsbuildinfo
 data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 .env
-.env.local
+.env.*
 .DS_Store
 coverage/

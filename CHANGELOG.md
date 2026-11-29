@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Add an Atom status feed with daily SMTP summaries, grouped service incidents, and optional built-in Basic Auth.
+## 0.2.0 (2026-11-29)
+
+- Subscribe to `/status.xml` for daily UTC summaries of SMTP ingestion, deliveries, rejected and deferred replies, warnings, and errors.
+- See grouped incidents for SMTP TLS handshake failures, certificate reload failures and expiration, and other service errors. Status counters persist in SQLite across restarts.
+- Use reverse-proxy authentication or set `LETTERCHUTE_STATUS_FEED_TOKEN` for built-in Basic Auth. The feed is available by default.
 
 ## 0.1.0 (2026-11-29)
 

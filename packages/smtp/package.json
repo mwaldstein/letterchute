@@ -1,5 +1,5 @@
 {
-  "name": "@atomize/smtp",
+  "name": "@letterchute/smtp",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -9,7 +9,7 @@
     }
   },
   "dependencies": {
-    "@atomize/core": "workspace:*",
+    "@letterchute/core": "workspace:*",
     "effect": "4.1.7",
     "smtp-server": "^3.21.1"
   }

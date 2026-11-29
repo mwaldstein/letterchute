@@ -6,7 +6,7 @@ import {
   extractTrackingPixelUrls,
   fetchTrackingPixels,
   stripEmailWrapperFormatting,
-} from "@atomize/core";
+} from "@letterchute/core";
 
 describe("HtmlCleaner", () => {
   describe("stripEmailWrapperFormatting", () => {

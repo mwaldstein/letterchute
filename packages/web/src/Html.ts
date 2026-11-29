@@ -1,4 +1,4 @@
-import type { AtomizeConfig } from "@atomize/core";
+import type { LetterchuteConfig } from "@letterchute/core";
 import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 
@@ -73,7 +73,7 @@ export const renderLogo = <Msg>(h: Html.H<Msg>) =>
 export const renderPageShell = <Msg>(
   h: Html.H<Msg>,
   options: {
-    readonly config: AtomizeConfig;
+    readonly config: LetterchuteConfig;
     readonly flash?: string | undefined;
     readonly error?: string | undefined;
     readonly onDismissFlash?: NoInfer<Msg> | undefined;
@@ -124,7 +124,7 @@ export const renderPageShell = <Msg>(
         h.a
           .class("brand")
           .attr("href", "/")
-          .children(renderLogo(h), h.span("Atomize")),
+          .children(renderLogo(h), h.span("Letterchute")),
         h.span.class("header-tagline").children("Turn email newsletters into clean Atom feeds."),
       ),
     ),
@@ -134,7 +134,7 @@ export const renderPageShell = <Msg>(
     h.footer.class("site-footer").children(
       h.div.class("container site-footer-inner").children(
         h.span.children(
-          "Atomize · Private newsletter-to-Atom bridge on ",
+          "Letterchute · Private newsletter-to-Atom bridge on ",
           h.code(config.hostname),
         ),
         h.span.children(h.a.attr("href", "/").children("Create a feed")),

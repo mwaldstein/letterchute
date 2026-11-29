@@ -12,7 +12,7 @@ import {
   type FeedEntryWithEnclosures,
 } from "./Domain.js";
 import { ValidationError, WebSubError, type StorageError } from "./Errors.js";
-import { AtomizeConfigService, FeedRepository } from "./Services.js";
+import { LetterchuteConfigService, FeedRepository } from "./Services.js";
 
 const isPrivateIpv4 = (ip: string): boolean => {
   const parts = ip.split(".").map(Number);
@@ -75,7 +75,7 @@ export interface WebSubHubShape {
 }
 
 export class WebSubHub extends Context.Service<WebSubHub, WebSubHubShape>()(
-  "@atomize/core/WebSubHub",
+  "@letterchute/core/WebSubHub",
 ) {}
 
 export const signWebSubPayload = (secret: string, body: string): string =>
@@ -84,11 +84,11 @@ export const signWebSubPayload = (secret: string, body: string): string =>
 export const WebSubHubLive: Layer.Layer<
   WebSubHub,
   never,
-  AtomizeConfigService | FeedRepository | HttpClient.HttpClient
+  LetterchuteConfigService | FeedRepository | HttpClient.HttpClient
 > = Layer.effect(
   WebSubHub,
   Effect.gen(function* () {
-    const config = yield* AtomizeConfigService;
+    const config = yield* LetterchuteConfigService;
     const repo = yield* FeedRepository;
     const httpClient = yield* HttpClient.HttpClient;
 

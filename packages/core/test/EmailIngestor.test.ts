@@ -2,7 +2,7 @@ import { Effect, Exit, Layer, Option } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EMAIL_CLIENT_USER_AGENT,
   EmailIngestor,
   EmailIngestorLive,
@@ -10,21 +10,21 @@ import {
   FeedRepository,
   InMemoryEnclosureStorageLive,
   WebSubHub,
-  defaultAtomizeConfig,
-  type AtomizeConfig,
+  defaultLetterchuteConfig,
+  type LetterchuteConfig,
   type CreateEntryParams,
   type Feed,
   type FeedEntryWithEnclosures,
   type FeedRepositoryShape,
-} from "@atomize/core";
+} from "@letterchute/core";
 
-const prodConfig = defaultAtomizeConfig({
+const prodConfig = defaultLetterchuteConfig({
   hostname: "feeds.example.com",
   baseUrl: "https://feeds.example.com",
   environment: "production",
 });
 
-const devConfig = defaultAtomizeConfig({
+const devConfig = defaultLetterchuteConfig({
   hostname: "localhost",
   baseUrl: "http://localhost:3000",
   environment: "development",
@@ -88,7 +88,7 @@ const makeStubRepo = (
 });
 
 const makeTestLayers = (options?: {
-  readonly config?: AtomizeConfig;
+  readonly config?: LetterchuteConfig;
   readonly repo?: Partial<FeedRepositoryShape>;
   readonly dispatchEntry?: (
     feed: Feed,
@@ -97,7 +97,7 @@ const makeTestLayers = (options?: {
   readonly httpClient?: HttpClient.HttpClient;
 }) => {
   const configLayer = Layer.succeed(
-    AtomizeConfigService,
+    LetterchuteConfigService,
     options?.config ?? prodConfig,
   );
   const repoLayer = Layer.succeed(FeedRepository, makeStubRepo(options?.repo));
@@ -128,7 +128,7 @@ const makeTestLayers = (options?: {
 
 describe("EmailIngestor", () => {
   describe("validateSender", () => {
-    const runValidate = (from: string, config: AtomizeConfig = prodConfig) =>
+    const runValidate = (from: string, config: LetterchuteConfig = prodConfig) =>
       Effect.gen(function* () {
         const ingestor = yield* EmailIngestor;
         return yield* ingestor.validateSender(from);
@@ -182,7 +182,7 @@ describe("EmailIngestor", () => {
   });
 
   describe("resolveRecipient", () => {
-    const runResolve = (to: string, config: AtomizeConfig = prodConfig) =>
+    const runResolve = (to: string, config: LetterchuteConfig = prodConfig) =>
       Effect.gen(function* () {
         const ingestor = yield* EmailIngestor;
         return yield* ingestor.resolveRecipient(to);
@@ -220,7 +220,7 @@ describe("EmailIngestor", () => {
       const logoBase64 = Buffer.from(logoBytes).toString("base64");
       const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
 
-      const boundary = "----=_Part_Atomize_12345";
+      const boundary = "----=_Part_Letterchute_12345";
       const rawEmail = [
         "From: Editor <editor@news.example.com>",
         "To: inbox33333333@feeds.example.com",

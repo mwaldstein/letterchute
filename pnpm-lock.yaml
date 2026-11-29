@@ -35,19 +35,19 @@ importers:
 
   packages/app:
     dependencies:
-      '@atomize/core':
+      '@letterchute/core':
         specifier: workspace:*
         version: link:../core
-      '@atomize/http':
+      '@letterchute/http':
         specifier: workspace:*
         version: link:../http
-      '@atomize/smtp':
+      '@letterchute/smtp':
         specifier: workspace:*
         version: link:../smtp
-      '@atomize/sql-sqlite':
+      '@letterchute/sql-sqlite':
         specifier: workspace:*
         version: link:../sql-sqlite
-      '@atomize/web':
+      '@letterchute/web':
         specifier: workspace:*
         version: link:../web
       '@effect/platform-node':
@@ -74,10 +74,10 @@ importers:
 
   packages/http:
     dependencies:
-      '@atomize/core':
+      '@letterchute/core':
         specifier: workspace:*
         version: link:../core
-      '@atomize/web':
+      '@letterchute/web':
         specifier: workspace:*
         version: link:../web
       '@effect/platform-node':
@@ -89,7 +89,7 @@ importers:
 
   packages/smtp:
     dependencies:
-      '@atomize/core':
+      '@letterchute/core':
         specifier: workspace:*
         version: link:../core
       effect:
@@ -101,7 +101,7 @@ importers:
 
   packages/sql-sqlite:
     dependencies:
-      '@atomize/core':
+      '@letterchute/core':
         specifier: workspace:*
         version: link:../core
       '@effect/platform-node':
@@ -116,7 +116,7 @@ importers:
 
   packages/web:
     dependencies:
-      '@atomize/core':
+      '@letterchute/core':
         specifier: workspace:*
         version: link:../core
       '@effect/ui':

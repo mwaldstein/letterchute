@@ -1,5 +1,5 @@
 {
-  "name": "@atomize/app",
+  "name": "@letterchute/app",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -7,11 +7,11 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@atomize/core": "workspace:*",
-    "@atomize/http": "workspace:*",
-    "@atomize/smtp": "workspace:*",
-    "@atomize/sql-sqlite": "workspace:*",
-    "@atomize/web": "workspace:*",
+    "@letterchute/core": "workspace:*",
+    "@letterchute/http": "workspace:*",
+    "@letterchute/smtp": "workspace:*",
+    "@letterchute/sql-sqlite": "workspace:*",
+    "@letterchute/web": "workspace:*",
     "@effect/platform-node": "4.1.7",
     "@effect/sql-sqlite-node": "4.1.7",
     "effect": "4.1.7"

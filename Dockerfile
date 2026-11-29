@@ -34,6 +34,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 FROM node:24-slim AS runtime
 WORKDIR /app
 
+# Keep image defaults on the fallback keys so existing deployments can override them.
 ENV NODE_ENV=production \
     ATOMIZE_ENV=production \
     ATOMIZE_HTTP_HOST=0.0.0.0 \
@@ -62,6 +63,6 @@ EXPOSE 3000 2525
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.ATOMIZE_HTTP_PORT || 3000) + '/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.LETTERCHUTE_HTTP_PORT ?? process.env.ATOMIZE_HTTP_PORT ?? 3000) + '/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "packages/app/dist/main.js"]

@@ -4,7 +4,7 @@ import {
   feedAtomUrl,
   feedSettingsUrl,
   feedWebSubUrl,
-  type AtomizeConfig,
+  type LetterchuteConfig,
   type Feed,
   type FeedEntryWithEnclosures,
 } from "./Domain.js";
@@ -20,9 +20,10 @@ export const escapeXml = (value: string): string =>
 export const renderAtomFeed = (params: {
   readonly feed: Feed;
   readonly entries: ReadonlyArray<FeedEntryWithEnclosures>;
-  readonly config: Pick<AtomizeConfig, "hostname" | "baseUrl">;
+  readonly config: Pick<LetterchuteConfig, "hostname" | "baseUrl">;
 }): string => {
   const { feed, entries, config } = params;
+  // Atom IDs are persistent reader identifiers. Keep the existing namespace after the rename.
   const selfUrl = feedAtomUrl(feed, config);
   const hubUrl = feedWebSubUrl(feed, config);
   const settingsUrl = feedSettingsUrl(feed, config);
@@ -49,13 +50,13 @@ export const renderAtomFeed = (params: {
           ? `<p><small>Heads up: this newsletter already publishes a native feed at <a href="${escapeXml(entry.alternateFeedUrl)}">${escapeXml(entry.alternateFeedUrl)}</a>.</small></p>`
           : "";
 
-      const footerHtml = `<hr />${altFeedNotice}<p><small><a href="${escapeXml(settingsUrl)}">Atomize feed settings</a></small></p>`;
+      const footerHtml = `<hr />${altFeedNotice}<p><small><a href="${escapeXml(settingsUrl)}">Letterchute feed settings</a></small></p>`;
       const combinedHtml = `${entry.content}\n${footerHtml}`;
-      const authorName = entry.author ?? "Atomize";
+      const authorName = entry.author ?? "Letterchute";
       const authorEmail = entry.author ?? `noreply@${config.hostname}`;
 
       return `  <entry>
-    <id>urn:atomize:entry:${escapeXml(entry.publicId)}</id>
+    <id>${escapeXml(entry.legacyAtomId ?? `urn:atomize:entry:${entry.publicId}`)}</id>
     <link rel="alternate" type="text/html" href="${escapeXml(altUrl)}" />${enclosuresXml}
     <published>${escapeXml(entry.createdAt)}</published>
     <updated>${escapeXml(entry.createdAt)}</updated>
@@ -71,7 +72,7 @@ export const renderAtomFeed = (params: {
 
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <id>urn:atomize:feed:${escapeXml(feed.feedId)}</id>
+  <id>${escapeXml(feed.legacyAtomId ?? `urn:atomize:feed:${feed.feedId}`)}</id>
   <link rel="self" href="${escapeXml(selfUrl)}" />
   <link rel="hub" href="${escapeXml(hubUrl)}" />${iconTag}
   <updated>${escapeXml(updated)}</updated>

@@ -2,10 +2,10 @@ import { Head } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { renderPageShell } from "./Html.js";
-import { AtomizeConfigSchema } from "./Schemas.js";
+import { LetterchuteConfigSchema } from "./Schemas.js";
 
 export const NotFoundPageProps = Schema.Struct({
-  config: AtomizeConfigSchema,
+  config: LetterchuteConfigSchema,
 });
 export type NotFoundPageProps = typeof NotFoundPageProps.Type;
 
@@ -18,7 +18,7 @@ export const NotFoundPage = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   head: () => [
-    Head.title("Not Found · Atomize"),
+    Head.title("Not Found · Letterchute"),
     HtmlHead.lang("en"),
     HtmlHead.link({
       rel: "icon",
@@ -33,13 +33,13 @@ export const NotFoundPage = Html.component({
         h.span.class("status-code").children("404"),
         h.h1("Page not found"),
         h.p("The feed or entry you requested does not exist, or it may have been deleted."),
-        h.a.class("btn btn-primary").attr("href", "/").children("Back to Atomize"),
+        h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
       ),
     }),
 });
 
 export const ErrorPageProps = Schema.Struct({
-  config: AtomizeConfigSchema,
+  config: LetterchuteConfigSchema,
   message: Schema.optional(Schema.UndefinedOr(Schema.String)),
 });
 export type ErrorPageProps = typeof ErrorPageProps.Type;
@@ -53,7 +53,7 @@ export const ErrorPage = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   head: () => [
-    Head.title("Error · Atomize"),
+    Head.title("Error · Letterchute"),
     HtmlHead.lang("en"),
     HtmlHead.link({
       rel: "icon",
@@ -74,7 +74,7 @@ export const ErrorPage = Html.component({
         h.span.class("status-code").children("Error"),
         h.h1("Something went wrong"),
         h.p(message),
-        h.a.class("btn btn-primary").attr("href", "/").children("Back to Atomize"),
+        h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
       ),
     });
   },

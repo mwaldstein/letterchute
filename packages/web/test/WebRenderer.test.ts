@@ -1,8 +1,8 @@
 import {
-  defaultAtomizeConfig,
+  defaultLetterchuteConfig,
   type Feed,
   type FeedEntryWithEnclosures,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ import {
   renderNotFoundPageEffect,
 } from "../src/index.js";
 
-const config = defaultAtomizeConfig({
+const config = defaultLetterchuteConfig({
   hostname: "news.example.com",
   baseUrl: "https://news.example.com",
   environment: "production",
@@ -62,7 +62,7 @@ const sampleEntries: ReadonlyArray<FeedEntryWithEnclosures> = [
   },
 ];
 
-describe("@atomize/web (@effect/ui SSR & components)", () => {
+describe("@letterchute/web (@effect/ui SSR & components)", () => {
   it("escapes HTML special characters", () => {
     expect(escapeHtml(`<script>alert("1") & '2'</script>`)).toBe(
       "&lt;script&gt;alert(&quot;1&quot;) &amp; &#39;2&#39;&lt;/script&gt;",
@@ -111,7 +111,7 @@ describe("@atomize/web (@effect/ui SSR & components)", () => {
     );
 
     expect(html.startsWith("<!doctype html>")).toBe(true);
-    expect(html).toContain("<title data-eui>Weekly Systems Digest · Atomize</title>");
+    expect(html).toContain("<title data-eui>Weekly Systems Digest · Letterchute</title>");
     expect(html).toContain("inboxxyz87654321@news.example.com");
     expect(html).toContain("https://news.example.com/feeds/feedabcd12345678.xml");
     expect(html).toContain(

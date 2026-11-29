@@ -3,12 +3,12 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@atomize/core": ["./packages/core/src/index.ts"],
-      "@atomize/sql-sqlite": ["./packages/sql-sqlite/src/index.ts"],
-      "@atomize/smtp": ["./packages/smtp/src/index.ts"],
-      "@atomize/http": ["./packages/http/src/index.ts"],
-      "@atomize/web": ["./packages/web/src/index.ts"],
-      "@atomize/app": ["./packages/app/src/index.ts"]
+      "@letterchute/core": ["./packages/core/src/index.ts"],
+      "@letterchute/sql-sqlite": ["./packages/sql-sqlite/src/index.ts"],
+      "@letterchute/smtp": ["./packages/smtp/src/index.ts"],
+      "@letterchute/http": ["./packages/http/src/index.ts"],
+      "@letterchute/web": ["./packages/web/src/index.ts"],
+      "@letterchute/app": ["./packages/app/src/index.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],

@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Ref } from "effect";
 import type {
-  AtomizeConfig,
+  LetterchuteConfig,
   Enclosure,
   Feed,
   FeedEntryWithEnclosures,
@@ -8,10 +8,10 @@ import type {
 } from "./Domain.js";
 import type { FeedNotFoundError, StorageError } from "./Errors.js";
 
-export class AtomizeConfigService extends Context.Service<
-  AtomizeConfigService,
-  AtomizeConfig
->()("@atomize/core/AtomizeConfigService") {}
+export class LetterchuteConfigService extends Context.Service<
+  LetterchuteConfigService,
+  LetterchuteConfig
+>()("@letterchute/core/LetterchuteConfigService") {}
 
 export interface CreateFeedParams {
   readonly title: string;
@@ -128,7 +128,7 @@ export interface FeedRepositoryShape {
 export class FeedRepository extends Context.Service<
   FeedRepository,
   FeedRepositoryShape
->()("@atomize/core/FeedRepository") {}
+>()("@letterchute/core/FeedRepository") {}
 
 export interface EnclosureStorageShape {
   readonly put: (
@@ -146,7 +146,7 @@ export interface EnclosureStorageShape {
 export class EnclosureStorage extends Context.Service<
   EnclosureStorage,
   EnclosureStorageShape
->()("@atomize/core/EnclosureStorage") {}
+>()("@letterchute/core/EnclosureStorage") {}
 
 export const InMemoryEnclosureStorageLive: Layer.Layer<EnclosureStorage> =
   Layer.effect(

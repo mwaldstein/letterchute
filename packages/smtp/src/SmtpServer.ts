@@ -1,13 +1,13 @@
 import fs from "node:fs/promises";
 import type net from "node:net";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EmailIngestor,
   EmailParseError,
   EmailRejectedError,
   StorageError,
   type Feed,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { Cause, Context, Duration, Effect, Exit, Layer, Schedule } from "effect";
 import {
   SMTPServer,
@@ -51,7 +51,7 @@ export interface SmtpServerHandle {
 export class SmtpServerService extends Context.Service<
   SmtpServerService,
   SmtpServerHandle
->()("@atomize/smtp/SmtpServerService") {}
+>()("@letterchute/smtp/SmtpServerService") {}
 
 interface SmtpResponseError extends Error {
   responseCode?: number;
@@ -116,12 +116,12 @@ export const makeSmtpServerLayer = (
 ): Layer.Layer<
   SmtpServerService,
   StorageError | EmailRejectedError | Error,
-  AtomizeConfigService | EmailIngestor
+  LetterchuteConfigService | EmailIngestor
 > =>
   Layer.effect(
     SmtpServerService,
     Effect.gen(function* () {
-      const config = yield* AtomizeConfigService;
+      const config = yield* LetterchuteConfigService;
       const emailIngestor = yield* EmailIngestor;
       const context = yield* Effect.context<never>();
       const runExit = Effect.runPromiseExitWith(context);

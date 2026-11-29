@@ -2,10 +2,10 @@ import { Head, UiSchema, type View } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { renderPageShell } from "./Html.js";
-import { AtomizeConfigSchema } from "./Schemas.js";
+import { LetterchuteConfigSchema } from "./Schemas.js";
 
 export const HomePageProps = Schema.Struct({
-  config: AtomizeConfigSchema,
+  config: LetterchuteConfigSchema,
   flash: Schema.optional(Schema.UndefinedOr(Schema.String)),
   error: Schema.optional(Schema.UndefinedOr(Schema.String)),
 });
@@ -46,7 +46,7 @@ export const HomePage = Html.component({
       ClickedDismissFlash: () => $.evolve({ flashDismissed: true }),
     }),
   head: () => [
-    Head.title("Atomize — Turn email newsletters into clean Atom feeds"),
+    Head.title("Letterchute — Turn email newsletters into clean Atom feeds"),
     HtmlHead.lang("en"),
     HtmlHead.meta({
       name: "description",
@@ -162,14 +162,14 @@ export const HomePage = Html.component({
           .children(
             h.h2.id("faq-heading").class("section-title").children("Frequently asked questions"),
             h.div.class("faq-list").children(
-              faqItem("how", "How does Atomize work?", [
+              faqItem("how", "How does Letterchute work?", [
                 h.p(
-                  "Atomize listens for incoming emails sent to your unique inbox address, sanitizes and converts each message into an Atom entry, and serves it at your feed URL.",
+                  "Letterchute listens for incoming emails sent to your unique inbox address, sanitizes and converts each message into an Atom entry, and serves it at your feed URL.",
                 ),
               ]),
               faqItem("privacy", "Why are my inbox address and Atom feed URL separate?", [
                 h.p(
-                  "Unlike traditional newsletter bridges that reuse the same identifier for both email and feed URLs, Atomize generates two independent random IDs. Sharing your Atom feed URL with a reader or friend never exposes your private inbox address, protecting it from unwanted emails.",
+                  "Unlike traditional newsletter bridges that reuse the same identifier for both email and feed URLs, Letterchute generates two independent random IDs. Sharing your Atom feed URL with a reader or friend never exposes your private inbox address, protecting it from unwanted emails.",
                 ),
               ]),
               faqItem("confirm", "How do I confirm a newsletter subscription?", [
@@ -198,15 +198,15 @@ export const HomePage = Html.component({
                         " so readers remain fast and lightweight.",
                       ),
               ]),
-              faqItem("websub", "Does Atomize support real-time updates (WebSub)?", [
+              faqItem("websub", "Does Letterchute support real-time updates (WebSub)?", [
                 h.p.children(
                   "Yes. Every Atom feed advertises a built-in WebSub hub via ",
                   h.code('<link rel="hub">'),
                   ", so compatible feed readers receive new newsletter issues immediately without waiting for polling.",
                 ),
               ]),
-              faqItem("api", "Can I self-host Atomize or create feeds via JSON API?", [
-                h.p("Yes—Atomize is built for effortless self-hosting and exposes a clean JSON API for automation:"),
+              faqItem("api", "Can I self-host Letterchute or create feeds via JSON API?", [
+                h.p("Yes—Letterchute is built for effortless self-hosting and exposes a clean JSON API for automation:"),
                 h.pre.children(
                   h.code(
                     `curl -X POST ${apiUrl} \\\n  -H "Content-Type: application/json" \\\n  -d '{"title":"My Newsletter"}'`,

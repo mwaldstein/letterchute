@@ -3,24 +3,24 @@ import { Layer } from "effect";
 import { HttpRouter, type HttpServerError } from "effect/http";
 import { NodeHttpServer } from "@effect/platform-node";
 import type {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EnclosureStorage,
   FeedRepository,
   WebSubHub,
-} from "@atomize/core";
-import { AtomizeHttpRoutesLive } from "./Router.js";
+} from "@letterchute/core";
+import { LetterchuteHttpRoutesLive } from "./Router.js";
 
-export { AtomizeHttpRoutesLive, makeAtomizeHttpApp } from "./Router.js";
+export { LetterchuteHttpRoutesLive, makeLetterchuteHttpApp } from "./Router.js";
 
-export const makeAtomizeHttpServerLayer = (options: {
+export const makeLetterchuteHttpServerLayer = (options: {
   readonly port: number;
   readonly host?: string | undefined;
 }): Layer.Layer<
   never,
   HttpServerError.ServeError,
-  AtomizeConfigService | FeedRepository | EnclosureStorage | WebSubHub
+  LetterchuteConfigService | FeedRepository | EnclosureStorage | WebSubHub
 > =>
-  HttpRouter.serve(AtomizeHttpRoutesLive).pipe(
+  HttpRouter.serve(LetterchuteHttpRoutesLive).pipe(
     Layer.provide(
       NodeHttpServer.layer(createServer, {
         port: options.port,

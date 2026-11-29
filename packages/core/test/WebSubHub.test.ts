@@ -7,22 +7,22 @@ import {
 } from "effect/http";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   FeedRepository,
   WebSubHub,
   WebSubHubLive,
-  defaultAtomizeConfig,
+  defaultLetterchuteConfig,
   isPrivateIp,
   signWebSubPayload,
   type Feed,
   type FeedEntryWithEnclosures,
   type FeedRepositoryShape,
   type WebSubSubscription,
-} from "@atomize/core";
+} from "@letterchute/core";
 
-const testConfig = defaultAtomizeConfig({
-  hostname: "atomize.example.com",
-  baseUrl: "https://atomize.example.com",
+const testConfig = defaultLetterchuteConfig({
+  hostname: "letterchute.example.com",
+  baseUrl: "https://letterchute.example.com",
   environment: "production",
   webSubLeaseSeconds: 86400,
 });
@@ -94,7 +94,7 @@ const makeHubLayer = (params: {
   ) => Effect.Effect<HttpClientResponse.HttpClientResponse>;
 }) => {
   const repoLayer = Layer.succeed(FeedRepository, makeStubRepo(params.repo));
-  const configLayer = Layer.succeed(AtomizeConfigService, testConfig);
+  const configLayer = Layer.succeed(LetterchuteConfigService, testConfig);
   const httpClientLayer = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) =>
@@ -201,7 +201,7 @@ describe("WebSubHub", () => {
     });
 
     it("rejects own configured hostname", async () => {
-      const exit = await runValidate("https://atomize.example.com/webhook");
+      const exit = await runValidate("https://letterchute.example.com/webhook");
       expect(Exit.isFailure(exit)).toBe(true);
     });
 
@@ -276,7 +276,7 @@ describe("WebSubHub", () => {
         return yield* hub.verifyAndApplySubscription({
           feed: sampleFeed,
           mode: "subscribe",
-          topic: "https://atomize.example.com/feeds/feedabcd1234.xml",
+          topic: "https://letterchute.example.com/feeds/feedabcd1234.xml",
           callback: "https://93.184.216.34/hook",
           secret: "my-secret",
         });
@@ -285,7 +285,7 @@ describe("WebSubHub", () => {
       expect(ok).toBe(true);
       expect(capturedUrl?.searchParams.get("hub.mode")).toBe("subscribe");
       expect(capturedUrl?.searchParams.get("hub.topic")).toBe(
-        "https://atomize.example.com/feeds/feedabcd1234.xml",
+        "https://letterchute.example.com/feeds/feedabcd1234.xml",
       );
       expect(capturedUrl?.searchParams.get("hub.lease_seconds")).toBe("86400");
       expect(capturedUrl?.searchParams.get("hub.challenge")).toMatch(/^[a-z0-9]{64}$/);
@@ -317,7 +317,7 @@ describe("WebSubHub", () => {
         return yield* hub.verifyAndApplySubscription({
           feed: sampleFeed,
           mode: "subscribe",
-          topic: "https://atomize.example.com/feeds/feedabcd1234.xml",
+          topic: "https://letterchute.example.com/feeds/feedabcd1234.xml",
           callback: "https://93.184.216.34/hook",
         });
       }).pipe(Effect.provide(layer), Effect.runPromise);
@@ -346,7 +346,7 @@ describe("WebSubHub", () => {
         return yield* hub.verifyAndApplySubscription({
           feed: sampleFeed,
           mode: "subscribe",
-          topic: "https://atomize.example.com/feeds/feedabcd1234.xml",
+          topic: "https://letterchute.example.com/feeds/feedabcd1234.xml",
           callback: "https://93.184.216.34/hook",
         });
       }).pipe(Effect.provide(layer), Effect.runPromise);
@@ -378,7 +378,7 @@ describe("WebSubHub", () => {
         return yield* hub.verifyAndApplySubscription({
           feed: sampleFeed,
           mode: "unsubscribe",
-          topic: "https://atomize.example.com/feeds/feedabcd1234.xml",
+          topic: "https://letterchute.example.com/feeds/feedabcd1234.xml",
           callback: "https://93.184.216.34/hook",
         });
       }).pipe(Effect.provide(layer), Effect.runPromise);
@@ -442,7 +442,7 @@ describe("WebSubHub", () => {
       expect(req.url).toBe("https://93.184.216.34/sub-1");
       expect(req.headers["content-type"]).toBe("application/atom+xml; charset=utf-8");
       expect(req.headers["link"]).toBe(
-        '<https://atomize.example.com/feeds/feedabcd1234.xml>; rel="self", <https://atomize.example.com/feeds/feedabcd1234/websub>; rel="hub"',
+        '<https://letterchute.example.com/feeds/feedabcd1234.xml>; rel="self", <https://letterchute.example.com/feeds/feedabcd1234/websub>; rel="hub"',
       );
       expect(req.body).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
       expect(req.body).toContain("<title>Hello WebSub</title>");

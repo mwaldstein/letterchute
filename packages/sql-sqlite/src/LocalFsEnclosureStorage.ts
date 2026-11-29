@@ -4,7 +4,7 @@ import {
   EnclosureStorage,
   type EnclosureStorageShape,
   StorageError,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { Effect, Layer, Option } from "effect";
 
 const isValidPathSegment = (segment: string): boolean => {

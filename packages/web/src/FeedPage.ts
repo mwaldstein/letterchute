@@ -2,19 +2,19 @@ import {
   entryAlternateUrl,
   feedAtomUrl,
   feedEmailAddress,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { Head, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { formatTimestamp, renderPageShell, safeHttpUrl } from "./Html.js";
 import {
-  AtomizeConfigSchema,
+  LetterchuteConfigSchema,
   FeedEntryWithEnclosuresSchema,
   FeedSchema,
 } from "./Schemas.js";
 
 export const FeedPageProps = Schema.Struct({
-  config: AtomizeConfigSchema,
+  config: LetterchuteConfigSchema,
   feed: FeedSchema,
   entries: Schema.Array(FeedEntryWithEnclosuresSchema),
   flash: Schema.optional(Schema.UndefinedOr(Schema.String)),
@@ -81,11 +81,11 @@ export const FeedPage = Html.component({
       ClickedDismissFlash: () => $.evolve({ flashDismissed: true }),
     }),
   head: ({ props }) => [
-    Head.title(`${props.feed.title} · Atomize`),
+    Head.title(`${props.feed.title} · Letterchute`),
     HtmlHead.lang("en"),
     HtmlHead.meta({
       name: "description",
-      content: `Manage Atomize feed "${props.feed.title}"`,
+      content: `Manage Letterchute feed "${props.feed.title}"`,
     }),
     HtmlHead.link({
       rel: "icon",

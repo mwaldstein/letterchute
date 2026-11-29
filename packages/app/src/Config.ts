@@ -1,15 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  defaultAtomizeConfig,
-  type AtomizeConfig,
+  defaultLetterchuteConfig,
+  type LetterchuteConfig,
   type RetentionPolicy,
-} from "@atomize/core";
-import type { SmtpTlsConfig } from "@atomize/smtp";
-import { Config, Effect } from "effect";
+} from "@letterchute/core";
+import type { SmtpTlsConfig } from "@letterchute/smtp";
+import { Config, Effect, Option } from "effect";
 
 export interface AppConfig {
-  readonly atomize: AtomizeConfig;
+  readonly letterchute: LetterchuteConfig;
   readonly http: {
     readonly host: string;
     readonly port: number;
@@ -23,27 +23,40 @@ export interface AppConfig {
   readonly sqlitePath: string;
 }
 
+const renamedConfig = <A>(key: string, config: (name: string) => Config.Config<A>) =>
+  Config.option(config(`LETTERCHUTE_${key}`)).pipe(
+    Config.flatMap((value) =>
+      Option.isSome(value) ? Config.succeed(value.value) : config(`ATOMIZE_${key}`),
+    ),
+  );
+
+const databasePaths = (directory: string) => ({
+  current: path.join(directory, "letterchute.db"),
+  previous: path.join(directory, "atomize.db"),
+  ktn: path.join(directory, "kill-the-newsletter.db"),
+});
+
 export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
   Effect.gen(function* () {
-    const hostname = yield* Config.String("ATOMIZE_HOSTNAME").pipe(
+    const hostname = yield* renamedConfig("HOSTNAME", Config.String).pipe(
       Config.withDefault("localhost"),
     );
-    const environmentRaw = yield* Config.String("ATOMIZE_ENV").pipe(
+    const environmentRaw = yield* renamedConfig("ENV", Config.String).pipe(
       Config.withDefault("development"),
     );
     const environment: "production" | "development" =
       environmentRaw === "production" ? "production" : "development";
 
-    const httpHost = yield* Config.String("ATOMIZE_HTTP_HOST").pipe(
+    const httpHost = yield* renamedConfig("HTTP_HOST", Config.String).pipe(
       Config.withDefault("0.0.0.0"),
     );
-    const httpPort = yield* Config.Number("ATOMIZE_HTTP_PORT").pipe(
+    const httpPort = yield* renamedConfig("HTTP_PORT", Config.Number).pipe(
       Config.withDefault(3000),
     );
-    const smtpHost = yield* Config.String("ATOMIZE_SMTP_HOST").pipe(
+    const smtpHost = yield* renamedConfig("SMTP_HOST", Config.String).pipe(
       Config.withDefault("0.0.0.0"),
     );
-    const smtpPort = yield* Config.Number("ATOMIZE_SMTP_PORT").pipe(
+    const smtpPort = yield* renamedConfig("SMTP_PORT", Config.Number).pipe(
       Config.withDefault(environment === "production" ? 25 : 2525),
     );
 
@@ -51,30 +64,26 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       environment === "production"
         ? `https://${hostname}`
         : `http://${hostname}:${httpPort}`;
-    const baseUrl = yield* Config.String("ATOMIZE_BASE_URL").pipe(
+    const baseUrl = yield* renamedConfig("BASE_URL", Config.String).pipe(
       Config.withDefault(baseUrlDefault),
     );
 
-    const dataDirectoryRaw = yield* Config.String("ATOMIZE_DATA_DIR").pipe(
+    const dataDirectoryRaw = yield* renamedConfig("DATA_DIR", Config.String).pipe(
       Config.withDefault("./data"),
     );
     const dataDirectory = path.resolve(dataDirectoryRaw);
 
-    const maxFeedBytes = yield* Config.Number("ATOMIZE_MAX_FEED_BYTES").pipe(
+    const maxFeedBytes = yield* renamedConfig("MAX_FEED_BYTES", Config.Number).pipe(
       Config.withDefault(512 * 1024),
     );
-    const maxEmailBytes = yield* Config.Number("ATOMIZE_MAX_EMAIL_BYTES").pipe(
+    const maxEmailBytes = yield* renamedConfig("MAX_EMAIL_BYTES", Config.Number).pipe(
       Config.withDefault(512 * 1024),
     );
-    const retentionModeRaw = yield* Config.String("ATOMIZE_RETENTION_MODE").pipe(
+    const retentionModeRaw = yield* renamedConfig("RETENTION_MODE", Config.String).pipe(
       Config.withDefault("duration"),
     );
-    const entryRetentionDays = yield* Config.Number(
-      "ATOMIZE_RETENTION_DAYS",
-    ).pipe(Config.withDefault(30));
-    const entryRetentionCount = yield* Config.Number(
-      "ATOMIZE_RETENTION_COUNT",
-    ).pipe(Config.withDefault(50));
+    const entryRetentionDays = yield* renamedConfig("RETENTION_DAYS", Config.Number).pipe(Config.withDefault(30));
+    const entryRetentionCount = yield* renamedConfig("RETENTION_COUNT", Config.Number).pipe(Config.withDefault(50));
 
     const retentionMode = retentionModeRaw.trim().toLowerCase();
     const retentionPolicy: RetentionPolicy =
@@ -90,10 +99,10 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
               days: Math.max(1, entryRetentionDays),
             };
 
-    const tlsKeyPath = yield* Config.String("ATOMIZE_SMTP_TLS_KEY").pipe(
+    const tlsKeyPath = yield* renamedConfig("SMTP_TLS_KEY", Config.String).pipe(
       Config.withDefault(""),
     );
-    const tlsCertPath = yield* Config.String("ATOMIZE_SMTP_TLS_CERT").pipe(
+    const tlsCertPath = yield* renamedConfig("SMTP_TLS_CERT", Config.String).pipe(
       Config.withDefault(""),
     );
 
@@ -102,7 +111,7 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
         ? { keyPath: tlsKeyPath.trim(), certPath: tlsCertPath.trim() }
         : undefined;
 
-    const atomize = defaultAtomizeConfig({
+    const letterchute = defaultLetterchuteConfig({
       hostname,
       baseUrl,
       environment,
@@ -112,12 +121,19 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       retentionPolicy,
     });
 
+    const paths = databasePaths(dataDirectory);
+    const sqlitePath = yield* Effect.promise(async () =>
+      !(await fileExists(paths.current)) && (await fileExists(paths.previous))
+        ? paths.previous
+        : paths.current,
+    );
+
     return {
-      atomize,
+      letterchute,
       http: { host: httpHost, port: httpPort },
       smtp: { host: smtpHost, port: smtpPort, tls },
       dataDirectory,
-      sqlitePath: path.join(dataDirectory, "atomize.db"),
+      sqlitePath,
     };
   });
 
@@ -141,23 +157,22 @@ const fileExists = async (filePath: string): Promise<boolean> => {
 
 export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
   Effect.gen(function* () {
-    const atomizeDbPath = path.join(dataDirectory, "atomize.db");
-    const legacyDbPath = path.join(dataDirectory, "kill-the-newsletter.db");
+    const { current: letterchuteDbPath, previous, ktn: legacyDbPath } = databasePaths(dataDirectory);
 
     const adopted = yield* Effect.tryPromise({
       try: async () => {
-        if (await fileExists(atomizeDbPath)) {
+        if ((await fileExists(letterchuteDbPath)) || (await fileExists(previous))) {
           return false;
         }
         if (!(await fileExists(legacyDbPath))) {
           return false;
         }
 
-        await fs.rename(legacyDbPath, atomizeDbPath);
+        await fs.rename(legacyDbPath, letterchuteDbPath);
         for (const suffix of ["-wal", "-shm"]) {
           const legacySidecar = `${legacyDbPath}${suffix}`;
           if (await fileExists(legacySidecar)) {
-            await fs.rename(legacySidecar, `${atomizeDbPath}${suffix}`);
+            await fs.rename(legacySidecar, `${letterchuteDbPath}${suffix}`);
           }
         }
         return true;
@@ -174,7 +189,7 @@ export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
       ).pipe(
         Effect.annotateLogs({
           from: legacyDbPath,
-          to: atomizeDbPath,
+          to: letterchuteDbPath,
         }),
       );
     }

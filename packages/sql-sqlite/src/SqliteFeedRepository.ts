@@ -8,7 +8,7 @@ import {
   type FeedRepositoryShape,
   StorageError,
   type WebSubSubscription,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Effect, Layer, Option } from "effect";
 import { SqlClient, type SqlError } from "effect/sql";
@@ -17,6 +17,7 @@ import { runMigrations } from "./Migrations.js";
 interface FeedRow {
   readonly id: number;
   readonly feedId: string;
+  readonly legacyAtomId: string | null;
   readonly inboxId: string;
   readonly title: string;
   readonly icon: string | null;
@@ -29,6 +30,7 @@ interface FeedRow {
 interface FeedEntryRow {
   readonly id: number;
   readonly publicId: string;
+  readonly legacyAtomId: string | null;
   readonly feedDbId: number;
   readonly createdAt: string;
   readonly author: string | null;
@@ -61,6 +63,7 @@ interface WebSubSubscriptionRow {
 const rowToFeed = (row: FeedRow): Feed => ({
   id: Number(row.id),
   feedId: String(row.feedId),
+  ...(row.legacyAtomId === null ? {} : { legacyAtomId: row.legacyAtomId }),
   inboxId: String(row.inboxId),
   title: String(row.title),
   icon: row.icon === null || row.icon === undefined ? null : String(row.icon),
@@ -76,6 +79,7 @@ const rowToFeed = (row: FeedRow): Feed => ({
 const rowToFeedEntry = (row: FeedEntryRow): FeedEntry => ({
   id: Number(row.id),
   publicId: String(row.publicId),
+  ...(row.legacyAtomId === null ? {} : { legacyAtomId: row.legacyAtomId }),
   feedDbId: Number(row.feedDbId),
   createdAt: String(row.createdAt),
   author:
@@ -146,7 +150,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           const rows = yield* sql<FeedRow>`
             INSERT INTO feeds (feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
             VALUES (${params.feedId}, ${params.inboxId}, ${params.title}, ${null}, ${null}, ${stripWrapper}, ${fetchPixels}, ${params.createdAt})
-            RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
+            RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt, legacyAtomId
           `;
           const row = rows[0];
           if (!row) {
@@ -162,7 +166,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByFeedId: (feedId) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt, legacyAtomId
           FROM feeds
           WHERE feedId = ${feedId}
           LIMIT 1
@@ -173,7 +177,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByInboxId: (inboxId) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt, legacyAtomId
           FROM feeds
           WHERE inboxId = ${inboxId}
           LIMIT 1
@@ -184,7 +188,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       getFeedByDbId: (id) =>
         sql<FeedRow>`
-          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
+          SELECT id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt, legacyAtomId
           FROM feeds
           WHERE id = ${id}
           LIMIT 1
@@ -213,7 +217,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
               stripWrapperFormatting = COALESCE(${stripVal}, stripWrapperFormatting),
               fetchTrackingPixels = COALESCE(${pixelVal}, fetchTrackingPixels)
           WHERE feedId = ${feedId}
-          RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt
+          RETURNING id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt, legacyAtomId
         `.pipe(
           Effect.mapError(mapSqlError("updateFeed")),
           Effect.flatMap((rows) => {
@@ -254,7 +258,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
       listEntries: (feedDbId) =>
         Effect.gen(function* () {
           const entryRows = yield* sql<FeedEntryRow>`
-            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
+            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
             FROM feedEntries
             WHERE feedDbId = ${feedDbId}
             ORDER BY id DESC
@@ -295,7 +299,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
       getEntry: (feedDbId, entryPublicId) =>
         Effect.gen(function* () {
           const entryRows = yield* sql<FeedEntryRow>`
-            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
+            SELECT id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
             FROM feedEntries
             WHERE feedDbId = ${feedDbId} AND publicId = ${entryPublicId}
             LIMIT 1
@@ -326,7 +330,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
               const entryRows = yield* sql<FeedEntryRow>`
                 INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
                 VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${rawContent}, ${params.alternateFeedUrl})
-                RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl
+                RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
               `;
               const entryRow = entryRows[0];
               if (!entryRow) {

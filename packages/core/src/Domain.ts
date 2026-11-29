@@ -27,6 +27,7 @@ export const UpdateFeedInputSchema = Schema.Struct({
 export interface Feed {
   readonly id: number;
   readonly feedId: string;
+  readonly legacyAtomId?: string;
   readonly inboxId: string;
   readonly title: string;
   readonly icon: string | null;
@@ -47,6 +48,7 @@ export interface Enclosure {
 export interface FeedEntry {
   readonly id: number;
   readonly publicId: string;
+  readonly legacyAtomId?: string;
   readonly feedDbId: number;
   readonly createdAt: string;
   readonly author: string | null;
@@ -73,7 +75,7 @@ export type RetentionPolicy =
   | { readonly _tag: "Quantity"; readonly maxEntries: number }
   | { readonly _tag: "All" };
 
-export interface AtomizeConfig {
+export interface LetterchuteConfig {
   readonly hostname: string;
   readonly baseUrl: string;
   readonly environment: "production" | "development";
@@ -86,9 +88,9 @@ export interface AtomizeConfig {
   readonly blockedSenderDomains: ReadonlyArray<string>;
 }
 
-export const defaultAtomizeConfig = (
-  overrides?: Partial<AtomizeConfig>,
-): AtomizeConfig => {
+export const defaultLetterchuteConfig = (
+  overrides?: Partial<LetterchuteConfig>,
+): LetterchuteConfig => {
   const hostname = overrides?.hostname ?? "localhost";
   const environment = overrides?.environment ?? "development";
   const defaultBaseUrl =
@@ -142,31 +144,31 @@ export const sanitizeFilename = (
 
 export const feedEmailAddress = (
   feed: Pick<Feed, "inboxId">,
-  config: Pick<AtomizeConfig, "hostname">,
+  config: Pick<LetterchuteConfig, "hostname">,
 ): string => `${feed.inboxId}@${config.hostname}`;
 
 export const feedAtomUrl = (
   feed: Pick<Feed, "feedId">,
-  config: Pick<AtomizeConfig, "baseUrl">,
+  config: Pick<LetterchuteConfig, "baseUrl">,
 ): string => `${config.baseUrl}/feeds/${feed.feedId}.xml`;
 
 export const feedSettingsUrl = (
   feed: Pick<Feed, "feedId">,
-  config: Pick<AtomizeConfig, "baseUrl">,
+  config: Pick<LetterchuteConfig, "baseUrl">,
 ): string => `${config.baseUrl}/feeds/${feed.feedId}`;
 
 export const feedWebSubUrl = (
   feed: Pick<Feed, "feedId">,
-  config: Pick<AtomizeConfig, "baseUrl">,
+  config: Pick<LetterchuteConfig, "baseUrl">,
 ): string => `${config.baseUrl}/feeds/${feed.feedId}/websub`;
 
 export const entryAlternateUrl = (
   feed: Pick<Feed, "feedId">,
   entry: Pick<FeedEntry, "publicId">,
-  config: Pick<AtomizeConfig, "baseUrl">,
+  config: Pick<LetterchuteConfig, "baseUrl">,
 ): string => `${config.baseUrl}/feeds/${feed.feedId}/entries/${entry.publicId}.html`;
 
 export const enclosureFileUrl = (
   enclosure: Pick<Enclosure, "publicId" | "filename">,
-  config: Pick<AtomizeConfig, "baseUrl">,
+  config: Pick<LetterchuteConfig, "baseUrl">,
 ): string => `${config.baseUrl}/files/${enclosure.publicId}/${enclosure.filename}`;

@@ -14,7 +14,7 @@ export const RetentionPolicySchema = Schema.Union([
   }),
 ]);
 
-export const AtomizeConfigSchema = Schema.Struct({
+export const LetterchuteConfigSchema = Schema.Struct({
   hostname: Schema.String,
   baseUrl: Schema.String,
   environment: Schema.Literals(["production", "development"]),

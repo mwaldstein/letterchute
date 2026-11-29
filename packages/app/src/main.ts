@@ -5,13 +5,13 @@ import {
   ensureDataDirectory,
   loadAppConfig,
 } from "./Config.js";
-import { makeAtomizeAppLayer } from "./Runtime.js";
+import { makeLetterchuteAppLayer } from "./Runtime.js";
 
 const program = Effect.gen(function* () {
   const appConfig = yield* loadAppConfig;
   yield* ensureDataDirectory(appConfig.dataDirectory);
   yield* adoptLegacyKtnDatabase(appConfig.dataDirectory);
-  yield* Layer.launch(makeAtomizeAppLayer(appConfig));
+  yield* Layer.launch(makeLetterchuteAppLayer(appConfig));
 });
 
 NodeRuntime.runMain(program);

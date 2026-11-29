@@ -1,8 +1,8 @@
 import type {
-  AtomizeConfig,
+  LetterchuteConfig,
   Feed,
   FeedEntryWithEnclosures,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { HtmlServer } from "@effect/ui/html";
 import { Effect } from "effect";
 import { FeedPage } from "./FeedPage.js";
@@ -11,7 +11,7 @@ import { ErrorPage, NotFoundPage } from "./StatusPages.js";
 import { renderDocument } from "./Styles.js";
 
 export const renderHomePageEffect = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly flash?: string | undefined;
   readonly error?: string | undefined;
 }): Effect.Effect<string> =>
@@ -20,7 +20,7 @@ export const renderHomePageEffect = (params: {
   );
 
 export const renderFeedPageEffect = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly feed: Feed;
   readonly entries: ReadonlyArray<FeedEntryWithEnclosures>;
   readonly flash?: string | undefined;
@@ -31,14 +31,14 @@ export const renderFeedPageEffect = (params: {
   );
 
 export const renderNotFoundPageEffect = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
 }): Effect.Effect<string> =>
   HtmlServer.renderToHtml(NotFoundPage, params, { budget: 0 }).pipe(
     Effect.map(renderDocument),
   );
 
 export const renderErrorPageEffect = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly message?: string | undefined;
 }): Effect.Effect<string> =>
   HtmlServer.renderToHtml(ErrorPage, params, { budget: 0 }).pipe(
@@ -46,13 +46,13 @@ export const renderErrorPageEffect = (params: {
   );
 
 export const renderHomePage = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly flash?: string | undefined;
   readonly error?: string | undefined;
 }): string => Effect.runSync(renderHomePageEffect(params));
 
 export const renderFeedPage = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly feed: Feed;
   readonly entries: ReadonlyArray<FeedEntryWithEnclosures>;
   readonly flash?: string | undefined;
@@ -60,10 +60,10 @@ export const renderFeedPage = (params: {
 }): string => Effect.runSync(renderFeedPageEffect(params));
 
 export const renderNotFoundPage = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
 }): string => Effect.runSync(renderNotFoundPageEffect(params));
 
 export const renderErrorPage = (params: {
-  readonly config: AtomizeConfig;
+  readonly config: LetterchuteConfig;
   readonly message?: string | undefined;
 }): string => Effect.runSync(renderErrorPageEffect(params));

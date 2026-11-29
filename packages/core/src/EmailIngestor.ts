@@ -20,7 +20,7 @@ import {
   stripEmailWrapperFormatting,
 } from "./HtmlCleaner.js";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EnclosureStorage,
   FeedRepository,
   type CreateEntryEnclosureInput,
@@ -60,7 +60,7 @@ export interface EmailIngestorShape {
 export class EmailIngestor extends Context.Service<
   EmailIngestor,
   EmailIngestorShape
->()("@atomize/core/EmailIngestor") {}
+>()("@letterchute/core/EmailIngestor") {}
 
 const extractAlternateFeedUrl = (
   document: { querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null },
@@ -84,7 +84,7 @@ const extractAlternateFeedUrl = (
 export const EmailIngestorLive: Layer.Layer<
   EmailIngestor,
   never,
-  | AtomizeConfigService
+  | LetterchuteConfigService
   | FeedRepository
   | EnclosureStorage
   | WebSubHub
@@ -92,7 +92,7 @@ export const EmailIngestorLive: Layer.Layer<
 > = Layer.effect(
   EmailIngestor,
   Effect.gen(function* () {
-    const config = yield* AtomizeConfigService;
+    const config = yield* LetterchuteConfigService;
     const repo = yield* FeedRepository;
     const storage = yield* EnclosureStorage;
     const webSub = yield* WebSubHub;

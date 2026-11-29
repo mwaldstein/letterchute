@@ -1,4 +1,4 @@
-import { StorageError, stripEmailWrapperFormatting } from "@atomize/core";
+import { StorageError, stripEmailWrapperFormatting } from "@letterchute/core";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { ktnMigrations, upgradeKtnSchema } from "./KtnMigrations.js";
@@ -61,9 +61,10 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         yield* upgradeKtnSchema(sql, fromVersion);
 
         yield* sql`
-          CREATE TABLE _atomize_feeds (
+          CREATE TABLE _letterchute_feeds (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             feedId TEXT NOT NULL UNIQUE,
+            legacyAtomId TEXT,
             inboxId TEXT NOT NULL UNIQUE,
             title TEXT NOT NULL,
             icon TEXT,
@@ -75,10 +76,11 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         `;
 
         yield* sql`
-          CREATE TABLE _atomize_feedEntries (
+          CREATE TABLE _letterchute_feedEntries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             publicId TEXT NOT NULL UNIQUE,
-            feedDbId INTEGER NOT NULL REFERENCES _atomize_feeds(id) ON DELETE CASCADE,
+            legacyAtomId TEXT,
+            feedDbId INTEGER NOT NULL REFERENCES _letterchute_feeds(id) ON DELETE CASCADE,
             createdAt TEXT NOT NULL,
             author TEXT,
             title TEXT NOT NULL,
@@ -89,7 +91,7 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         `;
 
         yield* sql`
-          CREATE TABLE _atomize_feedEntryEnclosures (
+          CREATE TABLE _letterchute_feedEntryEnclosures (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             publicId TEXT NOT NULL UNIQUE,
             mimeType TEXT NOT NULL,
@@ -99,17 +101,17 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         `;
 
         yield* sql`
-          CREATE TABLE _atomize_feedEntryEnclosureLinks (
+          CREATE TABLE _letterchute_feedEntryEnclosureLinks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            feedEntryId INTEGER NOT NULL REFERENCES _atomize_feedEntries(id) ON DELETE CASCADE,
-            enclosureId INTEGER NOT NULL REFERENCES _atomize_feedEntryEnclosures(id) ON DELETE CASCADE
+            feedEntryId INTEGER NOT NULL REFERENCES _letterchute_feedEntries(id) ON DELETE CASCADE,
+            enclosureId INTEGER NOT NULL REFERENCES _letterchute_feedEntryEnclosures(id) ON DELETE CASCADE
           )
         `;
 
         yield* sql`
-          CREATE TABLE _atomize_feedWebSubSubscriptions (
+          CREATE TABLE _letterchute_feedWebSubSubscriptions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            feedDbId INTEGER NOT NULL REFERENCES _atomize_feeds(id) ON DELETE CASCADE,
+            feedDbId INTEGER NOT NULL REFERENCES _letterchute_feeds(id) ON DELETE CASCADE,
             createdAt TEXT NOT NULL,
             callback TEXT NOT NULL,
             secret TEXT,
@@ -118,8 +120,8 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         `;
 
         yield* sql`
-          INSERT INTO _atomize_feeds (id, feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
-          SELECT f.id, f.publicId, f.publicId, f.title, f.icon, f.emailIcon, 1, 1,
+          INSERT INTO _letterchute_feeds (id, feedId, legacyAtomId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
+          SELECT f.id, f.publicId, 'urn:kill-the-newsletter:' || f.publicId, f.publicId, f.title, f.icon, f.emailIcon, 1, 1,
             COALESCE((SELECT MIN(e.createdAt) FROM feedEntries e WHERE e.feed = f.id), ${nowIso})
           FROM feeds f
         `;
@@ -138,30 +140,30 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         for (const entry of legacyEntries) {
           const cleanedHtml = stripEmailWrapperFormatting(entry.content);
           yield* sql`
-            INSERT INTO _atomize_feedEntries (id, publicId, feedDbId, createdAt, author, title, content, rawContent)
-            VALUES (${entry.id}, ${entry.publicId}, ${entry.feed}, ${entry.createdAt}, ${entry.author}, ${entry.title}, ${cleanedHtml}, ${entry.content})
+            INSERT INTO _letterchute_feedEntries (id, publicId, legacyAtomId, feedDbId, createdAt, author, title, content, rawContent)
+            VALUES (${entry.id}, ${entry.publicId}, ${`urn:kill-the-newsletter:${entry.publicId}`}, ${entry.feed}, ${entry.createdAt}, ${entry.author}, ${entry.title}, ${cleanedHtml}, ${entry.content})
           `;
         }
 
         yield* sql`
-          INSERT INTO _atomize_feedEntryEnclosures (id, publicId, mimeType, length, filename)
+          INSERT INTO _letterchute_feedEntryEnclosures (id, publicId, mimeType, length, filename)
           SELECT id, publicId, type, length, name FROM feedEntryEnclosures
         `;
 
         yield* sql`
-          INSERT INTO _atomize_feedEntryEnclosureLinks (id, feedEntryId, enclosureId)
+          INSERT INTO _letterchute_feedEntryEnclosureLinks (id, feedEntryId, enclosureId)
           SELECT id, feedEntry, feedEntryEnclosure FROM feedEntryEnclosureLinks
         `;
 
         yield* sql`
-          INSERT INTO _atomize_feedWebSubSubscriptions (id, feedDbId, createdAt, callback, secret)
+          INSERT INTO _letterchute_feedWebSubSubscriptions (id, feedDbId, createdAt, callback, secret)
           SELECT id, feed, createdAt, callback, secret FROM feedWebSubSubscriptions
         `;
 
-        const feedCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feeds`;
-        const entryCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feedEntries`;
-        const enclosureCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feedEntryEnclosures`;
-        const webSubCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _atomize_feedWebSubSubscriptions`;
+        const feedCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _letterchute_feeds`;
+        const entryCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _letterchute_feedEntries`;
+        const enclosureCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _letterchute_feedEntryEnclosures`;
+        const webSubCountRows = yield* sql<CountRow>`SELECT COUNT(*) AS count FROM _letterchute_feedWebSubSubscriptions`;
 
         yield* sql`DROP TABLE IF EXISTS feedEntryEnclosureLinks`;
         yield* sql`DROP TABLE IF EXISTS feedEntryEnclosures`;
@@ -170,11 +172,11 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
         yield* sql`DROP TABLE IF EXISTS _backgroundJobs`;
         yield* sql`DROP TABLE IF EXISTS feeds`;
 
-        yield* sql`ALTER TABLE _atomize_feeds RENAME TO feeds`;
-        yield* sql`ALTER TABLE _atomize_feedEntries RENAME TO feedEntries`;
-        yield* sql`ALTER TABLE _atomize_feedEntryEnclosures RENAME TO feedEntryEnclosures`;
-        yield* sql`ALTER TABLE _atomize_feedEntryEnclosureLinks RENAME TO feedEntryEnclosureLinks`;
-        yield* sql`ALTER TABLE _atomize_feedWebSubSubscriptions RENAME TO feedWebSubSubscriptions`;
+        yield* sql`ALTER TABLE _letterchute_feeds RENAME TO feeds`;
+        yield* sql`ALTER TABLE _letterchute_feedEntries RENAME TO feedEntries`;
+        yield* sql`ALTER TABLE _letterchute_feedEntryEnclosures RENAME TO feedEntryEnclosures`;
+        yield* sql`ALTER TABLE _letterchute_feedEntryEnclosureLinks RENAME TO feedEntryEnclosureLinks`;
+        yield* sql`ALTER TABLE _letterchute_feedWebSubSubscriptions RENAME TO feedWebSubSubscriptions`;
 
         yield* checkForeignKeys(sql);
 
@@ -188,7 +190,7 @@ const migrateFromKillTheNewsletter = (sql: SqlClient.SqlClient) =>
     ).pipe(Effect.ensuring(sql`PRAGMA foreign_keys = ON`.pipe(Effect.orDie)));
 
     yield* Effect.logInfo(
-      "Migrated Kill the Newsletter database to Atomize schema",
+      "Migrated Kill the Newsletter database to Letterchute schema",
     ).pipe(Effect.annotateLogs(counts));
   });
 
@@ -214,6 +216,7 @@ export const runMigrations: Effect.Effect<
     CREATE TABLE IF NOT EXISTS feeds (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       feedId TEXT NOT NULL UNIQUE,
+      legacyAtomId TEXT,
       inboxId TEXT NOT NULL UNIQUE,
       title TEXT NOT NULL,
       icon TEXT,
@@ -230,6 +233,7 @@ export const runMigrations: Effect.Effect<
     CREATE TABLE IF NOT EXISTS feedEntries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       publicId TEXT NOT NULL UNIQUE,
+      legacyAtomId TEXT,
       feedDbId INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
       createdAt TEXT NOT NULL,
       author TEXT,
@@ -243,7 +247,7 @@ export const runMigrations: Effect.Effect<
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedEntries_publicId ON feedEntries(publicId)`;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedEntries_createdAt ON feedEntries(createdAt)`;
 
-  // Idempotent forward column additions for existing Atomize databases
+  // Idempotent forward column additions for existing Letterchute databases
   const currentFeedColumns = yield* getTableColumns(sql, "feeds");
   if (!currentFeedColumns.has("stripWrapperFormatting")) {
     yield* sql`ALTER TABLE feeds ADD COLUMN stripWrapperFormatting INTEGER NOT NULL DEFAULT 1`;
@@ -251,7 +255,13 @@ export const runMigrations: Effect.Effect<
   if (!currentFeedColumns.has("fetchTrackingPixels")) {
     yield* sql`ALTER TABLE feeds ADD COLUMN fetchTrackingPixels INTEGER NOT NULL DEFAULT 1`;
   }
+  if (!currentFeedColumns.has("legacyAtomId")) {
+    yield* sql`ALTER TABLE feeds ADD COLUMN legacyAtomId TEXT`;
+  }
   const currentEntryColumns = yield* getTableColumns(sql, "feedEntries");
+  if (!currentEntryColumns.has("legacyAtomId")) {
+    yield* sql`ALTER TABLE feedEntries ADD COLUMN legacyAtomId TEXT`;
+  }
   if (!currentEntryColumns.has("rawContent")) {
     yield* sql`ALTER TABLE feedEntries ADD COLUMN rawContent TEXT`;
   }

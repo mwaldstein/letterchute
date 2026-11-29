@@ -1,5 +1,5 @@
 {
-  "name": "atomize",
+  "name": "letterchute",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "build": "tsc -b tsconfig.build.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dev": "pnpm --filter @atomize/app dev",
-    "start": "pnpm --filter @atomize/app start"
+    "dev": "pnpm --filter @letterchute/app dev",
+    "start": "pnpm --filter @letterchute/app start"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.7",

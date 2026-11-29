@@ -1,21 +1,21 @@
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EmailIngestorLive,
   makeRetentionLoop,
   WebSubHubLive,
-} from "@atomize/core";
-import { makeAtomizeHttpServerLayer } from "@atomize/http";
-import { makeSmtpServerLayer, SmtpServerService } from "@atomize/smtp";
+} from "@letterchute/core";
+import { makeLetterchuteHttpServerLayer } from "@letterchute/http";
+import { makeSmtpServerLayer, SmtpServerService } from "@letterchute/smtp";
 import {
   makeLocalFsEnclosureStorageLayer,
   makeSqliteLayer,
-} from "@atomize/sql-sqlite";
+} from "@letterchute/sql-sqlite";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { AppConfig } from "./Config.js";
 
-export const makeAtomizeServicesLayer = (appConfig: AppConfig) => {
-  const configLayer = Layer.succeed(AtomizeConfigService, appConfig.atomize);
+export const makeLetterchuteServicesLayer = (appConfig: AppConfig) => {
+  const configLayer = Layer.succeed(LetterchuteConfigService, appConfig.letterchute);
   const sqliteLayer = makeSqliteLayer(appConfig.sqlitePath);
   const storageLayer = makeLocalFsEnclosureStorageLayer(appConfig.dataDirectory);
   const httpClientLayer = FetchHttpClient.layer;
@@ -39,10 +39,10 @@ export const makeRetentionFiberLayer = Layer.effectDiscard(
   Effect.forkScoped(makeRetentionLoop("1 hour")),
 );
 
-export const makeAtomizeAppLayer = (appConfig: AppConfig) => {
-  const servicesLayer = makeAtomizeServicesLayer(appConfig);
+export const makeLetterchuteAppLayer = (appConfig: AppConfig) => {
+  const servicesLayer = makeLetterchuteServicesLayer(appConfig);
 
-  const httpLayer = makeAtomizeHttpServerLayer({
+  const httpLayer = makeLetterchuteHttpServerLayer({
     host: appConfig.http.host,
     port: appConfig.http.port,
   });
@@ -51,20 +51,20 @@ export const makeAtomizeAppLayer = (appConfig: AppConfig) => {
     host: appConfig.smtp.host,
     port: appConfig.smtp.port,
     tls: appConfig.smtp.tls,
-    maxMessageBytes: appConfig.atomize.maxEmailBytes,
+    maxMessageBytes: appConfig.letterchute.maxEmailBytes,
   });
 
   const startupLogLayer = Layer.effectDiscard(
     Effect.gen(function* () {
       const smtp = yield* SmtpServerService;
-      yield* Effect.logInfo("Atomize server started").pipe(
+      yield* Effect.logInfo("Letterchute server started").pipe(
         Effect.annotateLogs({
-          hostname: appConfig.atomize.hostname,
-          baseUrl: appConfig.atomize.baseUrl,
+          hostname: appConfig.letterchute.hostname,
+          baseUrl: appConfig.letterchute.baseUrl,
           httpPort: appConfig.http.port,
           smtpPort: smtp.port,
           dataDirectory: appConfig.dataDirectory,
-          environment: appConfig.atomize.environment,
+          environment: appConfig.letterchute.environment,
         }),
       );
     }),

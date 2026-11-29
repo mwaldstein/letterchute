@@ -2,15 +2,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
-  AtomizeConfigService,
-  defaultAtomizeConfig,
+  LetterchuteConfigService,
+  defaultLetterchuteConfig,
   EnclosureStorage,
   FeedNotFoundError,
   FeedRepository,
   InMemoryEnclosureStorageLive,
+  renderAtomFeed,
   runRetentionOnce,
   StorageError,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
@@ -309,8 +310,8 @@ describe("SqliteFeedRepository", () => {
         | { readonly _tag: "All" },
     ) => {
       const configLayer = Layer.succeed(
-        AtomizeConfigService,
-        defaultAtomizeConfig({ retentionPolicy: policy }),
+        LetterchuteConfigService,
+        defaultLetterchuteConfig({ retentionPolicy: policy }),
       );
       const layer = Layer.mergeAll(
         configLayer,
@@ -509,8 +510,8 @@ describe("SqliteFeedRepository", () => {
   });
 
   it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])("imports KTN SQLite schema version %i", async (version) => {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-ktn-mig-"));
-    const dbPath = path.join(tmpDir, "atomize.db");
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-ktn-mig-"));
+    const dbPath = path.join(tmpDir, "letterchute.db");
 
     try {
       const idColumn = version === 1 ? "reference" : version < 8 ? "externalId" : "publicId";
@@ -647,6 +648,32 @@ describe("SqliteFeedRepository", () => {
           // Re-running migrations is idempotent
           yield* runMigrations;
 
+          // A new delivery on an imported feed gets the normal entry namespace.
+          yield* repo.createEntryWithEnclosures({
+            feedDbId: byFeedId.id,
+            publicId: "newentry00000000000",
+            createdAt: "2026-11-29T00:00:00.000Z",
+            title: "First Letterchute Issue",
+            author: null,
+            content: "<p>New delivery</p>",
+            alternateFeedUrl: null,
+            enclosures: [],
+          });
+          const migratedFeed = Option.getOrThrow(
+            yield* repo.getFeedByFeedId(byFeedId.feedId),
+          );
+          const xml = renderAtomFeed({
+            feed: migratedFeed,
+            entries: yield* repo.listEntries(byFeedId.id),
+            config: defaultLetterchuteConfig(),
+          });
+          expect(Array.from(xml.matchAll(/<id>([^<]+)<\/id>/g), ([, id]) => id)).toEqual([
+            "urn:kill-the-newsletter:legacyfeed000000001",
+            "urn:atomize:entry:newentry00000000000",
+            "urn:kill-the-newsletter:entrynewer0000000002",
+            "urn:kill-the-newsletter:entryolder0000000001",
+          ]);
+
           // ON DELETE CASCADE works on migrated tables
           yield* repo.deleteFeed("legacyfeed000000001");
           expect(yield* repo.listEntries(4)).toEqual([]);
@@ -673,8 +700,8 @@ describe("SqliteFeedRepository", () => {
           if (futureSchema) {
             yield* sql`PRAGMA user_version = 10`;
           } else {
-            // Force a failure in the Atomize conversion, after the KTN upgrade.
-            yield* sql`CREATE TABLE _atomize_feeds (id INTEGER PRIMARY KEY)`;
+            // Force a failure in the Letterchute conversion, after the KTN upgrade.
+            yield* sql`CREATE TABLE _letterchute_feeds (id INTEGER PRIMARY KEY)`;
           }
 
           const result = yield* Effect.result(runMigrations);
@@ -703,7 +730,7 @@ describe("LocalFsEnclosureStorage", () => {
   });
 
   const makeTempDir = async (): Promise<string> => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-fs-test-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-fs-test-"));
     tempDirs.push(dir);
     return dir;
   };

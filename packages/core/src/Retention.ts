@@ -1,6 +1,6 @@
 import { Clock, Duration, Effect, Schedule } from "effect";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EnclosureStorage,
   FeedRepository,
 } from "./Services.js";
@@ -12,7 +12,7 @@ export interface RetentionReport {
 }
 
 export const runRetentionOnce = Effect.gen(function* () {
-  const config = yield* AtomizeConfigService;
+  const config = yield* LetterchuteConfigService;
   const repo = yield* FeedRepository;
   const storage = yield* EnclosureStorage;
   const nowMs = yield* Clock.currentTimeMillis;

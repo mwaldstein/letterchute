@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  defaultAtomizeConfig,
+  defaultLetterchuteConfig,
   escapeXml,
   renderAtomFeed,
   type Feed,
   type FeedEntryWithEnclosures,
-} from "@atomize/core";
+} from "@letterchute/core";
 
-const baseConfig = defaultAtomizeConfig({
+const baseConfig = defaultLetterchuteConfig({
   hostname: "feeds.example.com",
   baseUrl: "https://feeds.example.com",
   environment: "production",
@@ -128,7 +128,7 @@ describe("AtomRenderer", () => {
         config: baseConfig,
       });
 
-      expect(xml).toContain("<name>Atomize</name>");
+      expect(xml).toContain("<name>Letterchute</name>");
       expect(xml).toContain("<email>noreply@feeds.example.com</email>");
     });
 
@@ -218,7 +218,7 @@ describe("AtomRenderer", () => {
       expect(withAlt).toContain(
         "https://news.example.com/feed.xml?format=atom&amp;amp;v=1",
       );
-      expect(withAlt).toContain("Atomize feed settings");
+      expect(withAlt).toContain("Letterchute feed settings");
 
       const withoutAlt = renderAtomFeed({
         feed: makeFeed(),
@@ -229,7 +229,7 @@ describe("AtomRenderer", () => {
       expect(withoutAlt).not.toContain(
         "Heads up: this newsletter already publishes a native feed at",
       );
-      expect(withoutAlt).toContain("Atomize feed settings");
+      expect(withoutAlt).toContain("Letterchute feed settings");
     });
   });
 });

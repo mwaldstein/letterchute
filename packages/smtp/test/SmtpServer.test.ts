@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import {
-  AtomizeConfigService,
-  defaultAtomizeConfig,
+  LetterchuteConfigService,
+  defaultLetterchuteConfig,
   EmailIngestorLive,
   EnclosureStorage,
   FeedRepository,
@@ -17,7 +17,7 @@ import {
   type FeedEntryWithEnclosures,
   type FeedRepositoryShape,
   type WebSubHubShape,
-} from "@atomize/core";
+} from "@letterchute/core";
 import { Effect, Exit, Layer, Option, Scope } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import nodemailer from "nodemailer";
@@ -130,8 +130,8 @@ const NoopWebSubHubLive: Layer.Layer<WebSubHub> = Layer.succeed(WebSubHub, {
 
 const makeTestLayer = (state: TestHarnessState) => {
   const configLayer = Layer.succeed(
-    AtomizeConfigService,
-    defaultAtomizeConfig({
+    LetterchuteConfigService,
+    defaultLetterchuteConfig({
       hostname: "localhost",
       environment: "development",
     }),
@@ -360,7 +360,7 @@ describe("SmtpServer", () => {
   });
 
   it("serves STARTTLS from TLS key/cert files and hot-reloads renewed certificates", async () => {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-tls-"));
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-tls-"));
     try {
       const certPath = path.join(tmpDir, "server.crt");
       const keyPath = path.join(tmpDir, "server.key");
@@ -433,8 +433,8 @@ describe("SmtpServer", () => {
         emailIcons: new Map(),
       };
       const configLayer = Layer.succeed(
-        AtomizeConfigService,
-        defaultAtomizeConfig({
+        LetterchuteConfigService,
+        defaultLetterchuteConfig({
           hostname: "localhost",
           environment: "development",
         }),

@@ -3,26 +3,26 @@ import os from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
 import {
-  AtomizeConfigService,
-  defaultAtomizeConfig,
+  LetterchuteConfigService,
+  defaultLetterchuteConfig,
   EmailIngestorLive,
   runRetentionOnce,
   WebSubHubLive,
-} from "@atomize/core";
-import { AtomizeHttpRoutesLive } from "@atomize/http";
-import { makeSmtpServerLayer, SmtpServerService } from "@atomize/smtp";
+} from "@letterchute/core";
+import { LetterchuteHttpRoutesLive } from "@letterchute/http";
+import { makeSmtpServerLayer, SmtpServerService } from "@letterchute/smtp";
 import {
   makeLocalFsEnclosureStorageLayer,
   makeSqliteLayer,
-} from "@atomize/sql-sqlite";
+} from "@letterchute/sql-sqlite";
 import { NodeHttpServer } from "@effect/platform-node";
-import { Context, Effect, Exit, Layer, Scope } from "effect";
+import { ConfigProvider, Context, Effect, Exit, Layer, Scope } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { adoptLegacyKtnDatabase } from "../src/Config.js";
+import { adoptLegacyKtnDatabase, loadAppConfig } from "../src/Config.js";
 
-describe("Atomize full-stack end-to-end", () => {
+describe("Letterchute full-stack end-to-end", () => {
   let tmpDir: string;
   let scope: Scope.Closeable;
   let baseUrl: string;
@@ -30,14 +30,14 @@ describe("Atomize full-stack end-to-end", () => {
   let servicesLayer: ReturnType<typeof buildTestServices>;
 
   const buildTestServices = (dir: string, httpBaseUrl: string) => {
-    const config = defaultAtomizeConfig({
+    const config = defaultLetterchuteConfig({
       hostname: "localhost",
       baseUrl: httpBaseUrl,
       environment: "development",
     });
     const base = Layer.mergeAll(
-      Layer.succeed(AtomizeConfigService, config),
-      makeSqliteLayer(path.join(dir, "atomize.db")),
+      Layer.succeed(LetterchuteConfigService, config),
+      makeSqliteLayer(path.join(dir, "letterchute.db")),
       makeLocalFsEnclosureStorageLayer(dir),
       FetchHttpClient.layer,
     );
@@ -49,7 +49,7 @@ describe("Atomize full-stack end-to-end", () => {
   };
 
   beforeAll(async () => {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-e2e-"));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-e2e-"));
     scope = Effect.runSync(Scope.make());
 
     // Start HTTP server on ephemeral port first so we know baseUrl, or bind port 0 via NodeHttpServer
@@ -66,7 +66,7 @@ describe("Atomize full-stack end-to-end", () => {
     servicesLayer = buildTestServices(tmpDir, baseUrl);
 
     const fullLayer = Layer.mergeAll(
-      HttpRouter.serve(AtomizeHttpRoutesLive, {
+      HttpRouter.serve(LetterchuteHttpRoutesLive, {
         disableLogger: true,
         disableListenLog: true,
       }).pipe(Layer.provide(Layer.succeedContext(httpCtx))),
@@ -110,7 +110,7 @@ describe("Atomize full-stack end-to-end", () => {
 
     // 2. Send a real multipart MIME email over SMTP via nodemailer
     const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
-    const pdfBytes = Buffer.from("%PDF-1.4\n%Atomize test\n");
+    const pdfBytes = Buffer.from("%PDF-1.4\n%Letterchute test\n");
 
     const transporter = nodemailer.createTransport({
       host: "127.0.0.1",
@@ -215,8 +215,37 @@ describe("Atomize full-stack end-to-end", () => {
     expect(afterDel.status).toBe(404);
   });
 
-  it("adopts legacy kill-the-newsletter.db (+ WAL/SHM) into atomize.db when atomize.db does not exist", async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "atomize-adopt-"));
+  it("uses existing Atomize data and lets Letterchute variables override legacy settings", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-config-"));
+    try {
+      const previousDb = path.join(dir, "atomize.db");
+      await fs.writeFile(previousDb, "existing-data");
+      await fs.writeFile(path.join(dir, "kill-the-newsletter.db"), "ktn-data");
+      const config = await Effect.runPromise(
+        loadAppConfig.pipe(
+          Effect.provide(
+            ConfigProvider.layer(ConfigProvider.fromUnknown({
+              ATOMIZE_DATA_DIR: dir,
+              ATOMIZE_HOSTNAME: "legacy.example",
+              ATOMIZE_HTTP_PORT: "3001",
+              LETTERCHUTE_HTTP_PORT: "3002",
+            })),
+          ),
+        ),
+      );
+
+      expect(config.sqlitePath).toBe(previousDb);
+      expect(config.letterchute.hostname).toBe("legacy.example");
+      expect(config.http.port).toBe(3002);
+      expect(await Effect.runPromise(adoptLegacyKtnDatabase(dir))).toBe(false);
+      expect(await fs.readFile(previousDb, "utf8")).toBe("existing-data");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("adopts legacy kill-the-newsletter.db (+ WAL/SHM) into letterchute.db when letterchute.db does not exist", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-adopt-"));
     try {
       await fs.writeFile(path.join(dir, "kill-the-newsletter.db"), "db-bytes");
       await fs.writeFile(
@@ -230,24 +259,24 @@ describe("Atomize full-stack end-to-end", () => {
 
       const adopted = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
       expect(adopted).toBe(true);
-      expect(await fs.readFile(path.join(dir, "atomize.db"), "utf8")).toBe(
+      expect(await fs.readFile(path.join(dir, "letterchute.db"), "utf8")).toBe(
         "db-bytes",
       );
-      expect(await fs.readFile(path.join(dir, "atomize.db-wal"), "utf8")).toBe(
+      expect(await fs.readFile(path.join(dir, "letterchute.db-wal"), "utf8")).toBe(
         "wal-bytes",
       );
-      expect(await fs.readFile(path.join(dir, "atomize.db-shm"), "utf8")).toBe(
+      expect(await fs.readFile(path.join(dir, "letterchute.db-shm"), "utf8")).toBe(
         "shm-bytes",
       );
 
-      // Running again when atomize.db already exists is a no-op even if a legacy file reappears
+      // Running again when letterchute.db already exists is a no-op even if a legacy file reappears
       await fs.writeFile(
         path.join(dir, "kill-the-newsletter.db"),
         "newer-legacy",
       );
       const adoptedAgain = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
       expect(adoptedAgain).toBe(false);
-      expect(await fs.readFile(path.join(dir, "atomize.db"), "utf8")).toBe(
+      expect(await fs.readFile(path.join(dir, "letterchute.db"), "utf8")).toBe(
         "db-bytes",
       );
     } finally {

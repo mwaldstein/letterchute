@@ -7,7 +7,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EnclosureStorage,
   FeedRepository,
   WebSubHub,
@@ -16,15 +16,15 @@ import {
   feedSettingsUrl,
   generatePublicId,
   renderAtomFeed,
-  type AtomizeConfig,
-} from "@atomize/core";
+  type LetterchuteConfig,
+} from "@letterchute/core";
 import {
   renderErrorPage,
   renderFaviconSvg,
   renderFeedPage,
   renderHomePage,
   renderNotFoundPage,
-} from "@atomize/web";
+} from "@letterchute/web";
 
 const ENTRY_CSP =
   "default-src 'self'; img-src *; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -104,7 +104,7 @@ const jsonResponse = (
 
 const notFoundResponse = (
   request: HttpServerRequest.HttpServerRequest,
-  config: AtomizeConfig,
+  config: LetterchuteConfig,
 ): HttpServerResponse.HttpServerResponse => {
   if (wantsJson(request)) {
     return jsonResponse({ error: "Not found" }, 404);
@@ -114,7 +114,7 @@ const notFoundResponse = (
 
 const internalErrorResponse = (
   request: HttpServerRequest.HttpServerRequest,
-  config: AtomizeConfig,
+  config: LetterchuteConfig,
   message = "An unexpected error occurred.",
 ): HttpServerResponse.HttpServerResponse => {
   if (wantsJson(request)) {
@@ -240,17 +240,17 @@ const etagMatches = (ifNoneMatch: string | undefined, etag: string): boolean => 
   });
 };
 
-export const AtomizeHttpRoutesLive: Layer.Layer<
+export const LetterchuteHttpRoutesLive: Layer.Layer<
   never,
   never,
   | HttpRouter.HttpRouter
-  | AtomizeConfigService
+  | LetterchuteConfigService
   | FeedRepository
   | EnclosureStorage
   | WebSubHub
 > = HttpRouter.use((router) =>
   Effect.gen(function* () {
-    const config = yield* AtomizeConfigService;
+    const config = yield* LetterchuteConfigService;
     const repo = yield* FeedRepository;
     const enclosureStorage = yield* EnclosureStorage;
     const webSubHub = yield* WebSubHub;
@@ -793,5 +793,5 @@ export const AtomizeHttpRoutesLive: Layer.Layer<
   }),
 );
 
-export const makeAtomizeHttpApp = () =>
-  HttpRouter.toHttpEffect(AtomizeHttpRoutesLive);
+export const makeLetterchuteHttpApp = () =>
+  HttpRouter.toHttpEffect(LetterchuteHttpRoutesLive);

@@ -1,5 +1,5 @@
 {
-  "name": "@atomize/http",
+  "name": "@letterchute/http",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -9,8 +9,8 @@
     }
   },
   "dependencies": {
-    "@atomize/core": "workspace:*",
-    "@atomize/web": "workspace:*",
+    "@letterchute/core": "workspace:*",
+    "@letterchute/web": "workspace:*",
     "@effect/platform-node": "4.1.7",
     "effect": "4.1.7"
   }

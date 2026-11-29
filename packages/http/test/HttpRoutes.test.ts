@@ -9,19 +9,19 @@ import {
 import { NodeHttpServer } from "@effect/platform-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  AtomizeConfigService,
+  LetterchuteConfigService,
   EnclosureStorage,
   FeedNotFoundError,
   FeedRepository,
   InMemoryEnclosureStorageLive,
   WebSubHubLive,
-  defaultAtomizeConfig,
+  defaultLetterchuteConfig,
   type Feed,
   type FeedEntryWithEnclosures,
   type FeedRepositoryShape,
   type WebSubSubscription,
-} from "@atomize/core";
-import { AtomizeHttpRoutesLive } from "../src/index.js";
+} from "@letterchute/core";
+import { LetterchuteHttpRoutesLive } from "../src/index.js";
 
 const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
   Layer.effect(
@@ -237,10 +237,10 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
     }),
   );
 
-describe("Atomize HTTP Routes", () => {
-  const config = defaultAtomizeConfig({
-    hostname: "atomize.test",
-    baseUrl: "http://atomize.test",
+describe("Letterchute HTTP Routes", () => {
+  const config = defaultLetterchuteConfig({
+    hostname: "letterchute.test",
+    baseUrl: "http://letterchute.test",
   });
 
   let baseUrl = "";
@@ -249,7 +249,7 @@ describe("Atomize HTTP Routes", () => {
   let enclosureService: EnclosureStorage["Service"];
 
   beforeAll(async () => {
-    const configLayer = Layer.succeed(AtomizeConfigService, config);
+    const configLayer = Layer.succeed(LetterchuteConfigService, config);
     const repoLayer = makeInMemoryFeedRepository();
     const enclosureLayer = InMemoryEnclosureStorageLive;
     const mockHttpClient = Layer.succeed(
@@ -269,7 +269,7 @@ describe("Atomize HTTP Routes", () => {
       host: "127.0.0.1",
     });
 
-    const appLayer = HttpRouter.serve(AtomizeHttpRoutesLive, {
+    const appLayer = HttpRouter.serve(LetterchuteHttpRoutesLive, {
       disableLogger: true,
       disableListenLog: true,
     }).pipe(
@@ -295,12 +295,12 @@ describe("Atomize HTTP Routes", () => {
     }
   });
 
-  it("GET / renders the Atomize home page", async () => {
+  it("GET / renders the Letterchute home page", async () => {
     const res = await fetch(`${baseUrl}/`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const html = await res.text();
-    expect(html).toContain("Atomize");
+    expect(html).toContain("Letterchute");
     expect(html).toContain("Create a feed");
   });
 
@@ -335,9 +335,9 @@ describe("Atomize HTTP Routes", () => {
     expect(data.feedId).toMatch(/^[a-z0-9]{32}$/);
     expect(data.inboxId).toMatch(/^[a-z0-9]{32}$/);
     expect(data.feedId).not.toBe(data.inboxId);
-    expect(data.email).toBe(`${data.inboxId}@atomize.test`);
-    expect(data.feed).toBe(`http://atomize.test/feeds/${data.feedId}.xml`);
-    expect(data.settingsUrl).toBe(`http://atomize.test/feeds/${data.feedId}`);
+    expect(data.email).toBe(`${data.inboxId}@letterchute.test`);
+    expect(data.feed).toBe(`http://letterchute.test/feeds/${data.feedId}.xml`);
+    expect(data.settingsUrl).toBe(`http://letterchute.test/feeds/${data.feedId}`);
   });
 
   it("GET /feeds/:feedId.xml returns Atom XML with ETag and 304 on If-None-Match", async () => {

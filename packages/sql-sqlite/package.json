@@ -1,5 +1,5 @@
 {
-  "name": "@atomize/sql-sqlite",
+  "name": "@letterchute/sql-sqlite",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -9,7 +9,7 @@
     }
   },
   "dependencies": {
-    "@atomize/core": "workspace:*",
+    "@letterchute/core": "workspace:*",
     "@effect/platform-node": "4.1.7",
     "@effect/sql-sqlite-node": "4.1.7",
     "effect": "4.1.7"

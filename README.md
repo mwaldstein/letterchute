@@ -1,4 +1,4 @@
-# Atomize
+# Letterchute
 
 **Turn email newsletters into clean Atom feeds — modular, Effect-TS native re-implementation of [Kill the Newsletter!](https://github.com/leafac/kill-the-newsletter).**
 
@@ -18,12 +18,12 @@ Built on **Effect v4** (`effect@4.1.7`), `@effect/sql-sqlite-node`, `@effect/pla
 
 | Package | Description |
 |---|---|
-| `@atomize/core` | Domain schemas, errors, `FeedRepository` & `EnclosureStorage` ports, `EmailIngestor` (`postal-mime` + `linkedom`), `AtomRenderer`, SSRF-safe `WebSubHub`, and `Retention` |
-| `@atomize/sql-sqlite` | `@effect/sql-sqlite-node` migrations, `SqliteFeedRepositoryLive`, and `LocalFsEnclosureStorage` |
-| `@atomize/smtp` | `Layer.scoped` wrapper around `smtp-server` feeding `EmailIngestor` |
-| `@atomize/web` | `@effect/ui` components + `HtmlServer.renderToHtml` SSR UI |
-| `@atomize/http` | Effect `HttpRouter` routes (JSON API, Atom XML, CSP-hardened entry HTML, WebSub hub, `/files/*`, Web UI) |
-| `@atomize/app` | Composition root (`Config`, `Layer` wiring, HTTP + SMTP + Retention fibers) |
+| `@letterchute/core` | Domain schemas, errors, `FeedRepository` & `EnclosureStorage` ports, `EmailIngestor` (`postal-mime` + `linkedom`), `AtomRenderer`, SSRF-safe `WebSubHub`, and `Retention` |
+| `@letterchute/sql-sqlite` | `@effect/sql-sqlite-node` migrations, `SqliteFeedRepositoryLive`, and `LocalFsEnclosureStorage` |
+| `@letterchute/smtp` | `Layer.scoped` wrapper around `smtp-server` feeding `EmailIngestor` |
+| `@letterchute/web` | `@effect/ui` components + `HtmlServer.renderToHtml` SSR UI |
+| `@letterchute/http` | Effect `HttpRouter` routes (JSON API, Atom XML, CSP-hardened entry HTML, WebSub hub, `/files/*`, Web UI) |
+| `@letterchute/app` | Composition root (`Config`, `Layer` wiring, HTTP + SMTP + Retention fibers) |
 
 ## Quick Start
 
@@ -40,48 +40,59 @@ Prebuilt multi-arch (`linux/amd64`, `linux/arm64`) images are published to GitHu
 
 ```bash
 docker run -d \
-  --name atomize \
+  --name letterchute \
   -p 3000:3000 \
   -p 25:2525 \
-  -v atomize-data:/data \
-  -e ATOMIZE_HOSTNAME=news.example.com \
-  -e ATOMIZE_BASE_URL=https://news.example.com \
-  ghcr.io/<owner>/atomize:latest
+  -v letterchute-data:/data \
+  -e LETTERCHUTE_HOSTNAME=news.example.com \
+  -e LETTERCHUTE_BASE_URL=https://news.example.com \
+  ghcr.io/<owner>/letterchute:latest
 ```
 
 ### Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
-| `ATOMIZE_HOSTNAME` | `localhost` | Inbound email domain (`<inboxId>@<hostname>`) |
-| `ATOMIZE_BASE_URL` | `http://localhost:3000` | Public base URL for Atom links |
-| `ATOMIZE_ENV` | `development` | `development` or `production` |
-| `ATOMIZE_HTTP_HOST` | `0.0.0.0` | HTTP bind host |
-| `ATOMIZE_HTTP_PORT` | `3000` | HTTP bind port |
-| `ATOMIZE_SMTP_HOST` | `0.0.0.0` | SMTP bind host |
-| `ATOMIZE_SMTP_PORT` | `2525` (`25` in prod) | SMTP bind port |
-| `ATOMIZE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS (auto-reloaded on renewal) |
-| `ATOMIZE_SMTP_TLS_CERT` | *(optional)* | Path to TLS certificate for STARTTLS (auto-reloaded on renewal) |
-| `ATOMIZE_DATA_DIR` | `./data` | SQLite database & enclosure directory |
-| `ATOMIZE_MAX_FEED_BYTES` | `524288` (512 KiB) | Per-feed rolling size cap |
-| `ATOMIZE_MAX_EMAIL_BYTES` | `524288` (512 KiB) | Max accepted SMTP message size |
-| `ATOMIZE_RETENTION_MODE` | `duration` | Retention strategy: `duration`, `quantity`, or `all` |
-| `ATOMIZE_RETENTION_DAYS` | `30` | Entry TTL in days (when `ATOMIZE_RETENTION_MODE=duration`) |
-| `ATOMIZE_RETENTION_COUNT` | `50` | Max entries kept per feed (when `ATOMIZE_RETENTION_MODE=quantity`) |
+| `LETTERCHUTE_HOSTNAME` | `localhost` | Inbound email domain (`<inboxId>@<hostname>`) |
+| `LETTERCHUTE_BASE_URL` | `http://localhost:3000` | Public base URL for Atom links |
+| `LETTERCHUTE_ENV` | `development` | `development` or `production` |
+| `LETTERCHUTE_HTTP_HOST` | `0.0.0.0` | HTTP bind host |
+| `LETTERCHUTE_HTTP_PORT` | `3000` | HTTP bind port |
+| `LETTERCHUTE_SMTP_HOST` | `0.0.0.0` | SMTP bind host |
+| `LETTERCHUTE_SMTP_PORT` | `2525` (`25` in prod) | SMTP bind port |
+| `LETTERCHUTE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS (auto-reloaded on renewal) |
+| `LETTERCHUTE_SMTP_TLS_CERT` | *(optional)* | Path to TLS certificate for STARTTLS (auto-reloaded on renewal) |
+| `LETTERCHUTE_DATA_DIR` | `./data` | SQLite database & enclosure directory |
+| `LETTERCHUTE_MAX_FEED_BYTES` | `524288` (512 KiB) | Per-feed rolling size cap |
+| `LETTERCHUTE_MAX_EMAIL_BYTES` | `524288` (512 KiB) | Max accepted SMTP message size |
+| `LETTERCHUTE_RETENTION_MODE` | `duration` | Retention strategy: `duration`, `quantity`, or `all` |
+| `LETTERCHUTE_RETENTION_DAYS` | `30` | Entry TTL in days (when `LETTERCHUTE_RETENTION_MODE=duration`) |
+| `LETTERCHUTE_RETENTION_COUNT` | `50` | Max entries kept per feed (when `LETTERCHUTE_RETENTION_MODE=quantity`) |
+
+Existing deployments can keep their `ATOMIZE_*` variables and `atomize.db`.
+When both environment variable names are set, `LETTERCHUTE_*` takes precedence.
+New databases use `letterchute.db`. Keep your public base URL and inbox domain
+during the rename so existing feeds and subscriptions continue to work.
 
 ## Importing Kill the Newsletter data
 
-Atomize upgrades KTN 2.x databases with SQLite schema versions 1–9 through
-the pinned KTN v2.1.3 migrations, then converts that schema to Atomize. The
+Letterchute upgrades KTN 2.x databases with SQLite schema versions 1–9 through
+the pinned KTN v2.1.3 migrations, then converts that schema to Letterchute. The
 schema version is SQLite's `PRAGMA user_version`, which is separate from the
 KTN release number. The importer rejects newer schema versions until their
 upstream migrations and conversion have been verified.
 
 Stop KTN and take a consistent SQLite backup. Put a copy named
 `kill-the-newsletter.db` and the associated `files/` directory in a separate
-Atomize data directory before the first startup. Use
-`ATOMIZE_RETENTION_MODE=all` for the rehearsal so you can compare the imported
+Letterchute data directory before the first startup. Use
+`LETTERCHUTE_RETENTION_MODE=all` for the rehearsal so you can compare the imported
 history before applying a retention policy.
+
+Imports preserve the original KTN Atom IDs for feeds and existing entries,
+so readers can match issues they have already seen. Entries received by
+Letterchute use the same ID format as other new entries. For a rehearsal that
+used an older importer, start again from the KTN backup to capture the original
+IDs.
 
 When updating the KTN baseline, append upstream schema migrations in version
 order in [KtnMigrations.ts](packages/sql-sqlite/src/KtnMigrations.ts), update the

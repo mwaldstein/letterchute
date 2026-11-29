@@ -2,6 +2,7 @@ import {
   LetterchuteConfigService,
   EmailIngestorLive,
   makeRetentionLoop,
+  recordStatus,
   WebSubHubLive,
 } from "@letterchute/core";
 import { makeLetterchuteHttpServerLayer } from "@letterchute/http";
@@ -9,6 +10,7 @@ import { makeSmtpServerLayer, SmtpServerService } from "@letterchute/smtp";
 import {
   makeLocalFsEnclosureStorageLayer,
   makeSqliteLayer,
+  makeSqliteStatusFeedLayer,
 } from "@letterchute/sql-sqlite";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -16,13 +18,18 @@ import type { AppConfig } from "./Config.js";
 
 export const makeLetterchuteServicesLayer = (appConfig: AppConfig) => {
   const configLayer = Layer.succeed(LetterchuteConfigService, appConfig.letterchute);
-  const sqliteLayer = makeSqliteLayer(appConfig.sqlitePath);
+  const sqliteLayer = makeSqliteStatusFeedLayer(appConfig.statusFeedToken).pipe(
+    Layer.provideMerge(makeSqliteLayer(appConfig.sqlitePath)),
+  );
+  const startedLayer = Layer.effectDiscard(recordStatus({ starts: 1 })).pipe(
+    Layer.provideMerge(sqliteLayer),
+  );
   const storageLayer = makeLocalFsEnclosureStorageLayer(appConfig.dataDirectory);
   const httpClientLayer = FetchHttpClient.layer;
 
   const baseLayer = Layer.mergeAll(
     configLayer,
-    sqliteLayer,
+    startedLayer,
     storageLayer,
     httpClientLayer,
   );

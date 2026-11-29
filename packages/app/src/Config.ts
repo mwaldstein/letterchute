@@ -7,7 +7,7 @@ import {
   type RetentionPolicy,
 } from "@letterchute/core";
 import type { SmtpTlsConfig } from "@letterchute/smtp";
-import { Config, Effect, Option } from "effect";
+import { Config, ConfigProvider, Effect, Option } from "effect";
 
 export interface AppConfig {
   readonly letterchute: LetterchuteConfig;
@@ -22,6 +22,7 @@ export interface AppConfig {
   };
   readonly dataDirectory: string;
   readonly sqlitePath: string;
+  readonly statusFeedToken?: string | undefined;
 }
 
 const renamedConfig = <A>(key: string, config: (name: string) => Config.Config<A>) =>
@@ -122,6 +123,13 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       retentionPolicy,
     });
 
+    const statusFeedToken = yield* Config.option(Config.String("LETTERCHUTE_STATUS_FEED_TOKEN"));
+    if (Option.isSome(statusFeedToken) && !/^[A-Za-z0-9_-]{32,128}$/.test(statusFeedToken.value)) {
+      return yield* Effect.fail(new Config.ConfigError(new ConfigProvider.SourceError({
+        message: "LETTERCHUTE_STATUS_FEED_TOKEN must have 32–128 URL-safe characters",
+      })));
+    }
+
     const paths = databasePaths(dataDirectory);
     const sqlitePath = yield* Effect.promise(async () =>
       !(await fileExists(paths.current)) && (await fileExists(paths.previous))
@@ -135,6 +143,7 @@ export const loadAppConfig: Effect.Effect<AppConfig, Config.ConfigError> =
       smtp: { host: smtpHost, port: smtpPort, tls },
       dataDirectory,
       sqlitePath,
+      statusFeedToken: Option.getOrUndefined(statusFeedToken),
     };
   });
 

@@ -298,6 +298,15 @@ export const runMigrations: Effect.Effect<
   `;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedWebSubSubscriptions_feedDbId ON feedWebSubSubscriptions(feedDbId)`;
   yield* sql`CREATE INDEX IF NOT EXISTS idx_feedWebSubSubscriptions_createdAt ON feedWebSubSubscriptions(createdAt)`;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS statusDailyCounters (
+      day TEXT NOT NULL,
+      metric TEXT NOT NULL,
+      count INTEGER NOT NULL,
+      updatedAt TEXT NOT NULL,
+      PRIMARY KEY (day, metric)
+    )
+  `;
 }).pipe(
   Effect.mapError((cause) =>
     cause instanceof StorageError

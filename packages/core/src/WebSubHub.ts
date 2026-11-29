@@ -1,3 +1,4 @@
+import { recordStatus } from "./StatusFeed.js";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -271,6 +272,7 @@ export const WebSubHubLive: Layer.Layer<
                 );
               } else if (res.status >= 400) {
                 yield* Effect.logWarning("WebSub dispatch received error status").pipe(
+                  Effect.andThen(recordStatus({ webSub: 1 })),
                   Effect.annotateLogs({
                     feedId: feed.feedId,
                     callback: sub.callback,
@@ -281,6 +283,7 @@ export const WebSubHubLive: Layer.Layer<
             }).pipe(
               Effect.catchCause((cause) =>
                 Effect.logWarning("WebSub dispatch failed").pipe(
+                  Effect.andThen(recordStatus({ webSub: 1 })),
                   Effect.annotateLogs({
                     feedId: feed.feedId,
                     callback: sub.callback,
@@ -294,6 +297,7 @@ export const WebSubHubLive: Layer.Layer<
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Failed listing WebSub subscriptions").pipe(
+            Effect.andThen(recordStatus({ webSub: 1 })),
             Effect.annotateLogs({ feedId: feed.feedId, cause: String(cause) }),
           ),
         ),

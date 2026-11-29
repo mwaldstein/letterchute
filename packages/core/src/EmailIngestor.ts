@@ -25,6 +25,7 @@ import {
   FeedRepository,
   type CreateEntryEnclosureInput,
 } from "./Services.js";
+import { recordStatus } from "./StatusFeed.js";
 import { WebSubHub } from "./WebSubHub.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -300,7 +301,9 @@ export const EmailIngestorLive: Layer.Layer<
             Effect.forEach(stagedIds, (publicId) =>
               storage.remove(publicId).pipe(
                 Effect.catchCause((cause) =>
-                  Effect.logWarning("Failed cleaning up staged attachment", { publicId, cause }),
+                  Effect.logWarning("Failed cleaning up staged attachment", { publicId, cause }).pipe(
+                    Effect.andThen(recordStatus({ maintenance: 1 })),
+                  ),
                 ),
               ),
             ),
@@ -318,7 +321,9 @@ export const EmailIngestorLive: Layer.Layer<
           if (emailIcon !== null) {
             yield* repo.updateFeedEmailIcon(feed.id, emailIcon).pipe(
               Effect.catchCause((cause) =>
-                Effect.logWarning("Failed updating feed email icon", { feedId: feed.feedId, cause }),
+                Effect.logWarning("Failed updating feed email icon", { feedId: feed.feedId, cause }).pipe(
+                    Effect.andThen(recordStatus({ maintenance: 1 })),
+                  ),
               ),
             );
           }
@@ -334,7 +339,7 @@ export const EmailIngestorLive: Layer.Layer<
               Effect.logWarning("Failed pruning delivered newsletter feed", {
                 feedId: feed.feedId,
                 cause,
-              }).pipe(Effect.as([])),
+              }).pipe(Effect.andThen(recordStatus({ maintenance: 1 })), Effect.as([])),
             ),
           );
 

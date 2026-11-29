@@ -1,3 +1,4 @@
+import { recordStatus } from "./StatusFeed.js";
 import { Clock, Duration, Effect, Schedule } from "effect";
 import {
   LetterchuteConfigService,
@@ -47,6 +48,7 @@ export const runRetentionOnce = Effect.gen(function* () {
     yield* storage.remove(orphan.publicId).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Failed deleting orphan enclosure file").pipe(
+          Effect.andThen(recordStatus({ maintenance: 1 })),
           Effect.annotateLogs({
             publicId: orphan.publicId,
             cause: String(cause),
@@ -83,6 +85,7 @@ export const makeRetentionLoop = (
   runRetentionOnce.pipe(
     Effect.catchCause((cause) =>
       Effect.logError("Retention cleanup failed").pipe(
+        Effect.andThen(recordStatus({ retention: 1 })),
         Effect.annotateLogs({ cause: String(cause) }),
       ),
     ),

@@ -12,7 +12,7 @@ Built on **Effect v4** (`effect@4.1.7`), `@effect/sql-sqlite-node`, `@effect/pla
 - **Native Feed Discovery**: Detects `<link rel="alternate" type="application/atom+xml">` in incoming newsletters and surfaces a notice in feed entries.
 - **HTTP Caching**: Weak `ETag` + `If-None-Match` (`304 Not Modified`) and `Cache-Control` headers on Atom feeds and immutable enclosures.
 - **Cutting-Edge UI**: Built with **`@effect/ui`** Elm-Architecture components and `HtmlServer.renderToHtml` SSR.
-- **Decoupled Deployment**: No embedded Caddy or `root` requirement; standard HTTP + SMTP ports configurable via environment variables.
+- **Decoupled Deployment**: HTTP and SMTP ports are configurable. Letterchute can run as an unprivileged user behind a reverse proxy.
 
 Letterchute intentionally requests newsletter open-tracking pixels from the
 server when mail arrives. Publishers can register an open even when the feed
@@ -66,6 +66,7 @@ docker run -d \
 | `LETTERCHUTE_ENV` | `development` | `development` or `production` |
 | `LETTERCHUTE_HTTP_HOST` | `0.0.0.0` | HTTP bind host |
 | `LETTERCHUTE_HTTP_PORT` | `3000` | HTTP bind port |
+| `LETTERCHUTE_STATUS_FEED_TOKEN` | *(optional)* | Password for Letterchute's Basic Auth on `/status.xml` |
 | `LETTERCHUTE_SMTP_HOST` | `0.0.0.0` | SMTP bind host |
 | `LETTERCHUTE_SMTP_PORT` | `2525` (`25` in prod) | SMTP bind port |
 | `LETTERCHUTE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS (auto-reloaded on renewal) |
@@ -81,6 +82,33 @@ Existing deployments can keep their `ATOMIZE_*` variables and `atomize.db`.
 When both environment variable names are set, `LETTERCHUTE_*` takes precedence.
 New databases use `letterchute.db`. Keep your public base URL and inbox domain
 during the rename so existing feeds and subscriptions continue to work.
+
+## Status feed
+
+The Atom status feed is available at `/status.xml` by default. Leave
+`LETTERCHUTE_STATUS_FEED_TOKEN` unset to let your reverse proxy handle
+authentication or to share the feed publicly. If your proxy handles
+authentication, include `/status.xml` in its access rules and restrict direct
+access to Letterchute's HTTP port.
+
+For Letterchute-managed authentication, set `LETTERCHUTE_STATUS_FEED_TOKEN`
+to a random, URL-safe value of 32–128 characters. Subscribe over HTTPS using
+HTTP Basic Auth with username `status` and the token as the password. The
+proxy must allow the request through to Letterchute with its `Authorization`
+header intact. Enter the token in the reader's credentials field.
+
+The feed reports completed UTC days for the past 30 days, plus current and
+recent incident entries. Repeated incidents in one UTC day update a single
+entry per category. SQLite preserves counters across restarts. Statistics
+include accepted messages, recipient deliveries, attachments, SMTP response
+counts, service starts, and warnings and errors. SMTP rejection and deferral
+counts represent 5xx and 4xx SMTP replies, so one message can account for
+multiple replies. TLS incidents cover observed handshake failures,
+certificate load or reload failures, and expiration.
+
+Entries contain aggregate counts and fixed descriptions. A quiet day can
+also mean the service was offline, so keep an independent availability check
+for outages.
 
 ## Importing Kill the Newsletter data
 

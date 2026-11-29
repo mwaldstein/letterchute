@@ -15,6 +15,7 @@ import { makeSmtpServerLayer, SmtpServerService } from "@letterchute/smtp";
 import {
   makeLocalFsEnclosureStorageLayer,
   makeSqliteLayer,
+  makeSqliteStatusFeedLayer,
 } from "@letterchute/sql-sqlite";
 import { NodeHttpServer } from "@effect/platform-node";
 import { ConfigProvider, Context, Effect, Exit, Layer, Scope } from "effect";
@@ -22,6 +23,9 @@ import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adoptLegacyKtnDatabase, loadAppConfig } from "../src/Config.js";
+import { makeLetterchuteServicesLayer } from "../src/Runtime.js";
+
+const statusToken = "synthetic-status-token-for-testing-only";
 
 describe("Letterchute full-stack end-to-end", () => {
   let tmpDir: string;
@@ -38,7 +42,9 @@ describe("Letterchute full-stack end-to-end", () => {
     });
     const base = Layer.mergeAll(
       Layer.succeed(LetterchuteConfigService, config),
-      makeSqliteLayer(path.join(dir, "letterchute.db")),
+      makeSqliteStatusFeedLayer(statusToken).pipe(
+        Layer.provideMerge(makeSqliteLayer(path.join(dir, "letterchute.db"))),
+      ),
       makeLocalFsEnclosureStorageLayer(dir),
       FetchHttpClient.layer,
     );
@@ -299,6 +305,116 @@ describe("Letterchute full-stack end-to-end", () => {
       database.close();
       mail.close();
     }
+  });
+
+  it("serves private daily status and incident entries from durable SMTP counters", async () => {
+    const statusUrl = `${baseUrl}/status.xml`;
+    const authorization = "Basic " + Buffer.from(`status:${statusToken}`).toString("base64");
+    const unauthenticated = await fetch(statusUrl);
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.headers.get("www-authenticate")).toContain("Basic");
+    expect((await fetch(statusUrl, {
+      headers: { authorization: "Basic " + Buffer.from("status:incorrect").toString("base64") },
+    })).status).toBe(401);
+
+    const db = new DatabaseSync(path.join(tmpDir, "letterchute.db"));
+    const smtp = nodemailer.createTransport({ host: "127.0.0.1", port: smtpPort, ignoreTLS: true });
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    const count = (metric: string) => Number(db.prepare(
+      "SELECT SUM(count) AS n FROM statusDailyCounters WHERE metric = ?",
+    ).get(metric)?.n ?? 0);
+    let feedId: string | undefined;
+
+    try {
+      const before = { messages: count("messages"), deliveries: count("deliveries"), rejected: count("rejected") };
+      const response = await fetch(`${baseUrl}/feeds`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ title: "Private title outside the status feed" }),
+      });
+      const feed = await response.json() as { feedId: string; email: string };
+      feedId = feed.feedId;
+      await smtp.sendMail({ from: "writer@example.com", to: feed.email, text: "Private message body" });
+      await expect(smtp.sendMail({
+        from: "writer@example.com",
+        to: "missing-status-probe@localhost",
+        text: "Rejected mail",
+      })).rejects.toMatchObject({ responseCode: 550 });
+      await expect(smtp.sendMail({
+        from: "writer@example.com",
+        to: feed.email,
+        text: "a".repeat(600_000),
+      })).rejects.toMatchObject({ responseCode: 552 });
+      await expect.poll(() => count("rejected")).toBe(before.rejected + 2);
+      expect(count("messages")).toBe(before.messages + 1);
+      expect(count("deliveries")).toBe(before.deliveries + 1);
+
+      // Seed the prior UTC day so the test does not depend on the wall clock rolling over.
+      const seed = db.prepare(`
+        INSERT INTO statusDailyCounters (day, metric, count, updatedAt) VALUES (?, ?, ?, ?)
+      `);
+      seed.run(yesterday, "messages", 7, yesterday + "T23:30:00.000Z");
+      seed.run(yesterday, "rejected", 3, yesterday + "T23:30:00.000Z");
+      seed.run(today, "tlsCertificate", 2, today + "T00:00:00.000Z");
+
+      const result = await fetch(statusUrl, { headers: { authorization } });
+      expect(result.status).toBe(200);
+      expect(result.headers.get("cache-control")).toBe("private, no-store");
+      const xml = await result.text();
+      expect(xml).toContain(`daily:${yesterday}`);
+      expect(xml).toContain("SMTP messages ingested: 7");
+      expect(xml).toContain("Permanent SMTP rejection responses (5xx): 3");
+      expect(xml).toContain(`incident:${today}:tlsCertificate`);
+      expect(xml).toContain("2 occurrences recorded");
+      expect(xml).not.toContain(statusToken);
+      expect(xml).not.toContain(feed.email);
+      expect(xml).not.toContain("writer@example.com");
+      expect(xml).not.toContain("Private message body");
+      const conditional = await fetch(statusUrl, {
+        headers: { authorization, "if-none-match": result.headers.get("etag")! },
+      });
+      expect(conditional.status).toBe(304);
+    } finally {
+      db.close();
+      smtp.close();
+      if (feedId) await fetch(`${baseUrl}/feeds/${feedId}`, { method: "DELETE" });
+    }
+  });
+
+  it("serves status without its own authentication when no token is configured", async () => {
+    const dataDirectory = await fs.mkdtemp(path.join(tmpDir, "status-no-token-"));
+    const config = await Effect.runPromise(loadAppConfig.pipe(
+      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({
+        LETTERCHUTE_DATA_DIR: dataDirectory,
+      }))),
+    ));
+    const httpLayer = HttpRouter.serve(LetterchuteHttpRoutesLive, {
+      disableLogger: true,
+      disableListenLog: true,
+    }).pipe(Layer.provideMerge(Layer.mergeAll(
+      NodeHttpServer.layer(createServer, { host: "127.0.0.1", port: 0 }),
+      makeLetterchuteServicesLayer(config),
+    )));
+
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const server = Context.get(yield* Layer.build(httpLayer), HttpServer.HttpServer);
+      const statusUrl = `${HttpServer.formatAddress(server.address)}/status.xml`;
+      yield* Effect.promise(async () => {
+        const publicResponse = await fetch(statusUrl);
+        expect(publicResponse.status).toBe(200);
+        expect(publicResponse.headers.get("content-type")).toContain("application/atom+xml");
+        expect(publicResponse.headers.get("www-authenticate")).toBeNull();
+        const xml = await publicResponse.text();
+        expect(xml).toContain("<title>Letterchute status</title>");
+
+        const proxiedResponse = await fetch(statusUrl, {
+          headers: { authorization: "Basic " + Buffer.from("proxy-user:proxy-password").toString("base64") },
+        });
+        expect(proxiedResponse.status).toBe(200);
+        expect(await proxiedResponse.text()).toBe(xml);
+      });
+    })));
   });
 
   it("uses existing Atomize data and lets Letterchute variables override legacy settings", async () => {

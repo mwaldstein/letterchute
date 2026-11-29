@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { Effect, Layer, Option } from "effect";
+import { Clock, Effect, Layer, Option } from "effect";
 import {
   HttpRouter,
   HttpServerRequest,
@@ -11,6 +11,10 @@ import {
   EnclosureStorage,
   FeedRepository,
   WebSubHub,
+  StatusFeed,
+  recordStatus,
+  renderStatusFeed,
+  statusFeedWindowStart,
   feedAtomUrl,
   feedEmailAddress,
   feedSettingsUrl,
@@ -61,6 +65,14 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 const inferContentType = (filename: string): string => {
   const ext = path.extname(filename).toLowerCase();
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
+};
+
+const statusCredentialsMatch = (authorization: string | undefined, token: string): boolean => {
+  const match = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(authorization ?? "");
+  if (!match) return false;
+  const actual = Buffer.from(match[1]!, "base64");
+  const expected = Buffer.from(`status:${token}`);
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 };
 
 const wantsJson = (request: HttpServerRequest.HttpServerRequest): boolean => {
@@ -254,6 +266,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
     const repo = yield* FeedRepository;
     const enclosureStorage = yield* EnclosureStorage;
     const webSubHub = yield* WebSubHub;
+    const statusFeed = yield* Effect.serviceOption(StatusFeed);
 
     const withStorageErrorHandling = <R>(
       effect: Effect.Effect<
@@ -270,6 +283,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
         Effect.catch((err) =>
           Effect.gen(function* () {
             const request = yield* HttpServerRequest.HttpServerRequest;
+            yield* recordStatus({ http: 1 });
             yield* Effect.logError("HTTP route error").pipe(
               Effect.annotateLogs({
                 method: request.method,
@@ -307,6 +321,36 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
 
     // GET /health
     yield* router.add("GET", "/health", jsonResponse({ status: "ok" }));
+
+    if (Option.isSome(statusFeed)) {
+      const status = statusFeed.value;
+      yield* router.add("GET", "/status.xml", withStorageErrorHandling(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const headers = { "cache-control": "private, no-store", "x-robots-tag": "none" };
+          if (
+            status.token !== undefined &&
+            !statusCredentialsMatch(request.headers.authorization, status.token)
+          ) {
+            return HttpServerResponse.empty({
+              status: 401,
+              headers: { ...headers, "www-authenticate": 'Basic realm="Letterchute status"' },
+            });
+          }
+          const now = new Date(yield* Clock.currentTimeMillis);
+          const snapshot = yield* status.read(statusFeedWindowStart(now));
+          const xml = renderStatusFeed({ baseUrl: config.baseUrl, now, ...snapshot });
+          const etag = computeWeakEtag(xml);
+          if (etagMatches(request.headers["if-none-match"], etag)) {
+            return HttpServerResponse.empty({ status: 304, headers: { ...headers, etag } });
+          }
+          return HttpServerResponse.text(xml, {
+            contentType: "application/atom+xml; charset=utf-8",
+            headers: { ...headers, etag },
+          });
+        }),
+      ));
+    }
 
     // POST /feeds (and /api/feeds alias)
     const createFeedHandler = withStorageErrorHandling(
@@ -730,8 +774,10 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
                 secret,
               })
               .pipe(
+                Effect.tap((verified) => verified ? Effect.void : recordStatus({ webSub: 1 })),
                 Effect.catchCause((cause) =>
                   Effect.logWarning("WebSub verification failed").pipe(
+                    Effect.andThen(recordStatus({ webSub: 1 })),
                     Effect.annotateLogs({
                       feedId: feed.feedId,
                       callback,

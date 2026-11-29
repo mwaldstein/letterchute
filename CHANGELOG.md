@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add an Atom status feed with daily SMTP summaries, grouped service incidents, and optional built-in Basic Auth.
+
 ## 0.1.0 (2026-11-29)
 
 First public release of Letterchute, a self-hosted bridge from email newsletters to Atom feeds.

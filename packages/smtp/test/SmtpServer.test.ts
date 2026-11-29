@@ -10,6 +10,8 @@ import {
   EmailIngestorLive,
   EnclosureStorage,
   FeedRepository,
+  StatusFeed,
+  type StatusCounts,
   InMemoryEnclosureStorageLive,
   WebSubHub,
   type CreateEntryParams,
@@ -394,6 +396,7 @@ describe("SmtpServer", () => {
       const getStartTlsSubjectCn = (
         host: string,
         port: number,
+        tlsOptions?: tls.ConnectionOptions,
       ): Promise<string> =>
         new Promise((resolve, reject) => {
           const socket = net.createConnection({ host, port });
@@ -416,7 +419,7 @@ describe("SmtpServer", () => {
                 step = 3;
                 socket.removeAllListeners("data");
                 const tlsSock = tls.connect(
-                  { socket, rejectUnauthorized: false },
+                  { socket, rejectUnauthorized: false, ...tlsOptions },
                   () => {
                     const peer = tlsSock.getPeerCertificate();
                     tlsSock.end();
@@ -458,12 +461,18 @@ describe("SmtpServer", () => {
         httpClientLayer,
       );
       const ingestorLayer = EmailIngestorLive.pipe(Layer.provide(baseLayer));
+      const observations: StatusCounts[] = [];
+      const statusLayer = Layer.succeed(StatusFeed, {
+        token: "synthetic-tls-observation-token",
+        record: (counts) => Effect.sync(() => { observations.push(counts); }),
+        read: () => Effect.succeed({ firstDay: null, rows: [] }),
+      });
       const smtpLayer = makeSmtpServerLayer({
         host: "127.0.0.1",
         port: 0,
         tls: { keyPath, certPath },
         tlsReloadInterval: "50 millis",
-      }).pipe(Layer.provide(Layer.mergeAll(configLayer, ingestorLayer)));
+      }).pipe(Layer.provide(Layer.mergeAll(configLayer, ingestorLayer, statusLayer)));
 
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -473,6 +482,22 @@ describe("SmtpServer", () => {
           );
           expect(cn1).toBe("cert-v1.example.com");
 
+          yield* Effect.promise(async () => {
+            await expect(getStartTlsSubjectCn(server.host, server.port, {
+              // A TLS 1.2 client offering only an ECDSA cipher cannot negotiate
+              // with the test server's RSA certificate.
+              minVersion: "TLSv1.2",
+              maxVersion: "TLSv1.2",
+              ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256",
+            })).rejects.toThrow();
+            await expect.poll(() => observations.some((row) => row.tlsHandshake === 1)).toBe(true);
+          });
+          yield* Effect.promise(() => fs.writeFile(certPath, "invalid certificate"));
+          yield* Effect.promise(async () => {
+            await expect.poll(() => observations.some((row) => row.tlsCertificate === 1)).toBe(true);
+            expect(await getStartTlsSubjectCn(server.host, server.port)).toBe("cert-v1.example.com");
+          });
+
           // Simulate external certificate renewal on disk
           generateSelfSigned("cert-v2.example.com");
           yield* Effect.sleep("150 millis");
@@ -481,6 +506,8 @@ describe("SmtpServer", () => {
             getStartTlsSubjectCn(server.host, server.port),
           );
           expect(cn2).toBe("cert-v2.example.com");
+          expect(observations.some((row) => row.tlsExpiring === 1)).toBe(true);
+          expect(observations.some((row) => row.tlsReloads === 1)).toBe(true);
         }).pipe(
           Effect.provide(Layer.mergeAll(baseLayer, ingestorLayer, smtpLayer)),
         ),

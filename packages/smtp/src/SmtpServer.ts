@@ -1,3 +1,5 @@
+import { X509Certificate } from "node:crypto";
+import { createSecureContext } from "node:tls";
 import fs from "node:fs/promises";
 import type net from "node:net";
 import {
@@ -7,8 +9,10 @@ import {
   EmailRejectedError,
   StorageError,
   type Feed,
+  recordStatus,
+  StatusFeed,
 } from "@letterchute/core";
-import { Cause, Context, Duration, Effect, Exit, Layer, Schedule } from "effect";
+import { Cause, Clock, Context, Duration, Effect, Exit, Layer, Option, Schedule } from "effect";
 import {
   SMTPServer,
   type SMTPServerAddress,
@@ -40,6 +44,7 @@ const loadTlsMaterial = async (
     fs.readFile(tlsConfig.keyPath),
     fs.readFile(tlsConfig.certPath),
   ]);
+  createSecureContext({ key, cert });
   return { key, cert };
 };
 
@@ -125,6 +130,21 @@ export const makeSmtpServerLayer = (
       const emailIngestor = yield* EmailIngestor;
       const context = yield* Effect.context<never>();
       const runExit = Effect.runPromiseExitWith(context);
+      const statusFeed = yield* Effect.serviceOption(StatusFeed);
+      let lastExpiryObservation: string | undefined;
+      const checkCertificateExpiry = (cert: Buffer) => Effect.gen(function* () {
+        if (Option.isNone(statusFeed)) return;
+        const now = yield* Clock.currentTimeMillis;
+        const day = new Date(now).toISOString().slice(0, 10);
+        const expires = Date.parse(new X509Certificate(cert).validTo);
+        if (expires - now > 14 * 86_400_000) return;
+        const metric = expires <= now ? "tlsExpired" : "tlsExpiring";
+        const observation = `${day}:${metric}`;
+        if (lastExpiryObservation !== observation) {
+          lastExpiryObservation = observation;
+          yield* recordStatus({ [metric]: 1 });
+        }
+      });
 
       const host = smtpConfig.host ?? "0.0.0.0";
       const maxMessageBytes =
@@ -139,7 +159,7 @@ export const makeSmtpServerLayer = (
                 : new Error(
                     `Failed to load SMTP TLS certificates: ${String(cause)}`,
                   ),
-          })
+          }).pipe(Effect.tapError(() => recordStatus({ tlsCertificate: 1 })))
         : undefined;
 
       const tlsOptions: Pick<SMTPServerOptions, "key" | "cert"> = currentTls
@@ -158,6 +178,16 @@ export const makeSmtpServerLayer = (
                 ? ["AUTH"]
                 : ["AUTH", "STARTTLS"],
               ...tlsOptions,
+              ...(Option.isSome(statusFeed) ? {
+                logger: {
+                  // Count numeric replies only, including library-level SIZE and syntax rejections.
+                  debug: (data: { tnx?: string }, message: string, payload: unknown) => {
+                    if (data.tnx !== "send" || message !== "S:" || typeof payload !== "string") return;
+                    if (/^5[0-9]{2} /.test(payload)) void runExit(recordStatus({ rejected: 1 }));
+                    if (/^4[0-9]{2} /.test(payload)) void runExit(recordStatus({ deferred: 1 }));
+                  },
+                },
+              } : {}),
               onMailFrom(
                 address: SMTPServerAddress,
                 session: SMTPServerSession,
@@ -183,7 +213,9 @@ export const makeSmtpServerLayer = (
                   emailIngestor.resolveRecipient(address.address),
                 ).then((exit) => {
                   if (Exit.isFailure(exit)) {
-                    callback(toSmtpError(exit.cause));
+                    const error = toSmtpError(exit.cause);
+                    if (error.responseCode === 451) void runExit(recordStatus({ smtpDelivery: 1 }));
+                    callback(error);
                     return;
                   }
                   const list = sessionRecipients.get(session.id) ?? [];
@@ -227,12 +259,22 @@ export const makeSmtpServerLayer = (
                     );
 
                     if (Exit.isFailure(exit)) {
-                      callback(toSmtpError(exit.cause));
+                      const error = toSmtpError(exit.cause);
+                      if (error.responseCode === 451) {
+                        await runExit(recordStatus({ smtpDelivery: 1 }));
+                      }
+                      callback(error);
                       return;
                     }
 
+                    await runExit(recordStatus({
+                      messages: 1,
+                      deliveries: exit.value.length,
+                      enclosures: exit.value[0]?.entry.enclosures.length ?? 0,
+                    }));
                     callback();
                   } catch (err) {
+                    await runExit(recordStatus({ smtpDelivery: 1 }));
                     callback(
                       err instanceof Error
                         ? err
@@ -257,7 +299,7 @@ export const makeSmtpServerLayer = (
 
             await new Promise<void>((resolve, reject) => {
               const onStartupError = (err: Error) => {
-                reject(err);
+                void runExit(recordStatus({ smtpServer: 1 })).finally(() => reject(err));
               };
               server.once("error", onStartupError);
               server.listen(smtpConfig.port, host, () => {
@@ -267,10 +309,14 @@ export const makeSmtpServerLayer = (
             });
 
             server.on("error", (err) => {
+              // smtp-server normalizes handshake errors with protocol/stage metadata.
+              const { meta } = err as Error & { meta?: { protocol?: string; stage?: string } };
+              const tlsHandshake = meta?.protocol === "smtp" && meta.stage === "connect";
               void runExit(
-                Effect.logError("SMTP server error").pipe(
-                  Effect.annotateLogs({ error: err.message }),
-                ),
+                recordStatus(tlsHandshake ? { tlsHandshake: 1 } : { smtpServer: 1 })
+                  .pipe(Effect.andThen(Effect.logError("SMTP server error").pipe(
+                    Effect.annotateLogs({ error: err.message }),
+                  ))),
               );
             });
 
@@ -315,7 +361,7 @@ export const makeSmtpServerLayer = (
               currentTls === undefined ||
               !currentTls.key.equals(nextTls.key) ||
               !currentTls.cert.equals(nextTls.cert);
-            if (!changed) return Effect.void;
+            if (!changed) return checkCertificateExpiry(nextTls.cert);
 
             handle.server.updateSecureContext({
               key: nextTls.key,
@@ -323,6 +369,8 @@ export const makeSmtpServerLayer = (
             });
             currentTls = nextTls;
             return Effect.logInfo("Reloaded SMTP TLS certificate").pipe(
+              Effect.andThen(recordStatus({ tlsReloads: 1 })),
+              Effect.andThen(checkCertificateExpiry(nextTls.cert)),
               Effect.annotateLogs({
                 certPath: tlsCfg.certPath,
                 keyPath: tlsCfg.keyPath,
@@ -331,6 +379,8 @@ export const makeSmtpServerLayer = (
           }),
           Effect.catchCause((cause) =>
             Effect.logWarning("Failed reloading SMTP TLS certificate").pipe(
+              Effect.andThen(recordStatus({ tlsCertificate: 1 })),
+              Effect.andThen(currentTls ? checkCertificateExpiry(currentTls.cert) : Effect.void),
               Effect.annotateLogs({ cause: String(cause) }),
             ),
           ),

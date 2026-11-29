@@ -6,3 +6,4 @@ export * from "./HtmlCleaner.js";
 export * from "./Retention.js";
 export * from "./Services.js";
 export * from "./WebSubHub.js";
+export * from "./StatusFeed.js";

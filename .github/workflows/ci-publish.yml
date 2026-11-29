@@ -38,6 +38,18 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: |
+          node -e '
+            const { version } = require("./package.json");
+            const tag = process.env.GITHUB_REF_NAME;
+            if (tag !== `v${version}` || !/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(tag)) {
+              console.error(`Release tag ${tag} must match a stable package version (v${version}).`);
+              process.exit(1);
+            }
+          '
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -83,8 +95,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,enable=${{ github.ref_type != 'tag' }}
 
       - name: Build and push Docker image
         id: build

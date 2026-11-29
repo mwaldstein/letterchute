@@ -41,7 +41,10 @@ pnpm dev
 
 ### Docker / GHCR
 
-Prebuilt multi-arch (`linux/amd64`, `linux/arm64`) images are published to GitHub Container Registry on pushes to `main` and `v*` tags:
+Prebuilt Linux amd64 and arm64 images are published to GitHub Container
+Registry. Use an exact version for deployment. A stable Git tag such as
+`v0.1.0` publishes `0.1.0`, `0.1`, and `latest`. Builds from `main` publish
+`main` and `sha-<commit>` for testing.
 
 ```bash
 docker run -d \
@@ -51,7 +54,7 @@ docker run -d \
   -v letterchute-data:/data \
   -e LETTERCHUTE_HOSTNAME=news.example.com \
   -e LETTERCHUTE_BASE_URL=https://news.example.com \
-  ghcr.io/<owner>/letterchute:latest
+  ghcr.io/mwaldstein/letterchute:0.1.0
 ```
 
 ### Environment Variables
@@ -104,6 +107,15 @@ IDs.
 When updating the KTN baseline, append upstream schema migrations in version
 order in [KtnMigrations.ts](packages/sql-sqlite/src/KtnMigrations.ts), update the
 conversion for the new final schema, and extend the import test matrix.
+
+## Releasing
+
+Update the workspace package versions and [changelog](./CHANGELOG.md), then
+merge the changes to `main`. Create an annotated Git tag matching the package
+version, such as `v0.1.0`, and push it. The tag workflow runs the tests, publishes
+the multi-arch image, and attests the published digest. Once it passes, create a
+GitHub Release from that existing tag using the changelog section and include
+the verified image digest for deployments that pin by digest.
 
 ## License
 

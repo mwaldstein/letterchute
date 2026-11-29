@@ -65,6 +65,7 @@ const makeStubRepo = (
   listEntries: () => Effect.succeed([]),
   getEntry: () => Effect.succeed(Option.none()),
   createEntryWithEnclosures: () => Effect.die("unused"),
+  createEntriesWithSharedEnclosures: () => Effect.die("unused"),
   pruneFeedBySize: () => Effect.succeed([]),
   pruneFeedByQuantity: () => Effect.succeed([]),
   pruneEntriesByQuantity: () => Effect.succeed(0),

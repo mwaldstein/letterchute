@@ -13,7 +13,6 @@ const isValidPathSegment = (segment: string): boolean => {
   if (
     segment.includes("/") ||
     segment.includes("\\") ||
-    segment.includes("..") ||
     segment.includes("\0")
   ) {
     return false;
@@ -41,7 +40,8 @@ const resolveSafePath = (
   const relative = path.relative(resolvedBase, resolvedTarget);
   if (
     relative === "" ||
-    relative.startsWith("..") ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative)
   ) {
     return Effect.fail(

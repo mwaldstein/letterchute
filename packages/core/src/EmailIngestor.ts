@@ -167,6 +167,11 @@ export const EmailIngestorLive: Layer.Layer<
       EmailParseError | StorageError
     > =>
       Effect.gen(function* () {
+        const recipients = Array.from(
+          new Map(input.recipients.map((feed) => [feed.id, feed])).values(),
+        );
+        if (recipients.length === 0) return [];
+
         const parsed = yield* Effect.tryPromise({
           try: () => PostalMime.parse(input.raw),
           catch: (cause) =>
@@ -189,7 +194,10 @@ export const EmailIngestorLive: Layer.Layer<
         const htmlEl = doc.querySelector("html");
         const alternateFeedUrl = extractAlternateFeedUrl(doc);
 
-        const enclosureInputs: Array<CreateEntryEnclosureInput> = [];
+        const attachments: Array<{
+          input: CreateEntryEnclosureInput;
+          content: Uint8Array;
+        }> = [];
 
         for (const attachment of parsed.attachments) {
           const contentBytes =
@@ -202,13 +210,14 @@ export const EmailIngestorLive: Layer.Layer<
           const publicId = generatePublicId(32);
           const filename = sanitizeFilename(attachment.filename);
 
-          yield* storage.put(publicId, filename, contentBytes);
-
-          enclosureInputs.push({
-            publicId,
-            mimeType: attachment.mimeType || "application/octet-stream",
-            length: contentBytes.byteLength,
-            filename,
+          attachments.push({
+            input: {
+              publicId,
+              mimeType: attachment.mimeType || "application/octet-stream",
+              length: contentBytes.byteLength,
+              filename,
+            },
+            content: contentBytes,
           });
 
           if (typeof attachment.contentId === "string" && htmlEl) {
@@ -228,14 +237,17 @@ export const EmailIngestorLive: Layer.Layer<
           ? `<!doctype html>\n${htmlEl.outerHTML}`
           : wrappedHtml;
 
-        const needsCleanHtml = input.recipients.some(
+        const needsCleanHtml = recipients.some(
           (feed) => feed.stripWrapperFormatting,
         );
         const cleanedContent = needsCleanHtml
           ? stripEmailWrapperFormatting(rawContent)
           : rawContent;
 
-        const shouldFetchPixels = input.recipients.some(
+        // Letterchute intentionally makes server-side open-tracking requests on
+        // receipt. This helps keep subscriptions active when readers load no pixels
+        // and publishers unsubscribe addresses they consider inactive.
+        const shouldFetchPixels = recipients.some(
           (feed) => feed.fetchTrackingPixels,
         );
         if (shouldFetchPixels) {
@@ -261,52 +273,82 @@ export const EmailIngestorLive: Layer.Layer<
 
         const nowIso = new Date().toISOString();
         const title = parsed.subject?.trim() || "Untitled";
-        const results: Array<IngestedEntryResult> = [];
+        const entries = recipients.map((feed) => ({
+          feedDbId: feed.id,
+          publicId: generatePublicId(32),
+          createdAt: nowIso,
+          author: input.from,
+          title,
+          content: feed.stripWrapperFormatting ? cleanedContent : rawContent,
+          rawContent,
+          alternateFeedUrl,
+        }));
 
-        for (const feed of input.recipients) {
+        const stagedIds: Array<string> = [];
+        const delivered = yield* Effect.gen(function* () {
+          for (const { input: enclosure, content } of attachments) {
+            // A failed write may still have created a directory or partial file.
+            stagedIds.push(enclosure.publicId);
+            yield* storage.put(enclosure.publicId, enclosure.filename, content);
+          }
+          return yield* repo.createEntriesWithSharedEnclosures(
+            entries,
+            attachments.map(({ input }) => input),
+          );
+        }).pipe(
+          Effect.onError(() =>
+            Effect.forEach(stagedIds, (publicId) =>
+              storage.remove(publicId).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Failed cleaning up staged attachment", { publicId, cause }),
+                ),
+              ),
+            ),
+          ),
+          // Finish the filesystem writes and the SQL commit or cleanup together,
+          // even if the ingest fiber is interrupted while a write is in progress.
+          Effect.uninterruptible,
+        );
+
+        const results: Array<IngestedEntryResult> = [];
+        for (const [index, entry] of delivered.entries()) {
+          const feed = recipients[index]!;
+
+          // Delivery is durable. Maintenance failures must not request an SMTP retry.
           if (emailIcon !== null) {
-            yield* repo.updateFeedEmailIcon(feed.id, emailIcon);
+            yield* repo.updateFeedEmailIcon(feed.id, emailIcon).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed updating feed email icon", { feedId: feed.feedId, cause }),
+              ),
+            );
           }
 
-          const entryContent = feed.stripWrapperFormatting
-            ? cleanedContent
-            : rawContent;
-
-          const entry = yield* repo.createEntryWithEnclosures({
-            feedDbId: feed.id,
-            publicId: generatePublicId(32),
-            createdAt: nowIso,
-            author: input.from,
-            title,
-            content: entryContent,
-            rawContent,
-            alternateFeedUrl,
-            enclosures: enclosureInputs,
-          });
-
-          const deletedEntryIds: ReadonlyArray<string> =
+          const prune =
             config.retentionPolicy._tag === "All"
-              ? []
+              ? Effect.succeed([])
               : config.retentionPolicy._tag === "Quantity"
-                ? yield* repo.pruneFeedByQuantity(
-                    feed.id,
-                    config.retentionPolicy.maxEntries,
-                  )
-                : yield* repo.pruneFeedBySize(feed.id, config.maxFeedBytes);
+                ? repo.pruneFeedByQuantity(feed.id, config.retentionPolicy.maxEntries)
+                : repo.pruneFeedBySize(feed.id, config.maxFeedBytes);
+          const deletedEntryIds = yield* prune.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed pruning delivered newsletter feed", {
+                feedId: feed.feedId,
+                cause,
+              }).pipe(Effect.as([])),
+            ),
+          );
 
           yield* Effect.logInfo("Ingested newsletter email").pipe(
             Effect.annotateLogs({
               feedId: feed.feedId,
               entryId: entry.publicId,
               from: input.from,
-              enclosures: enclosureInputs.length,
+              enclosures: entry.enclosures.length,
               prunedEntries: deletedEntryIds.length,
             }),
           );
 
-          // Fork WebSub dispatch so SMTP ingestion stays fast
           yield* Effect.forkDetach(webSub.dispatchEntry(feed, entry));
-
           results.push({ feed, entry, deletedEntryIds });
         }
 

@@ -14,6 +14,11 @@ Built on **Effect v4** (`effect@4.1.7`), `@effect/sql-sqlite-node`, `@effect/pla
 - **Cutting-Edge UI**: Built with **`@effect/ui`** Elm-Architecture components and `HtmlServer.renderToHtml` SSR.
 - **Decoupled Deployment**: No embedded Caddy or `root` requirement; standard HTTP + SMTP ports configurable via environment variables.
 
+Letterchute intentionally requests newsletter open-tracking pixels from the
+server when mail arrives. Publishers can register an open even when the feed
+reader blocks images, which helps prevent automatic unsubscribes for inactivity.
+This behavior is enabled by default and can be turned off in each feed’s settings.
+
 ## Workspace Packages
 
 | Package | Description |
@@ -84,7 +89,9 @@ upstream migrations and conversion have been verified.
 
 Stop KTN and take a consistent SQLite backup. Put a copy named
 `kill-the-newsletter.db` and the associated `files/` directory in a separate
-Letterchute data directory before the first startup. Use
+Letterchute data directory before the first startup. Startup snapshots the KTN
+database, including committed WAL data, before migrating the copy. Keep the KTN
+database and its enclosure tree together for rollback. Use
 `LETTERCHUTE_RETENTION_MODE=all` for the rehearsal so you can compare the imported
 history before applying a retention policy.
 

@@ -324,10 +324,10 @@ export const FeedPage = Html.component({
                           : {}),
                       })
                       .on("change", FeedPageMessage.ToggledFetchTrackingPixels()),
-                    " Fetch tracking pixels on ingest",
+                    " Fetch open-tracking pixels on the server",
                   ),
                   h.p.class("field-hint").children(
-                    "Fetches 1x1 newsletter open-tracking pixels with an email-client User-Agent on ingest to prevent silent inactive unsubscribes.",
+                    "When a newsletter arrives, Letterchute requests its open-tracking pixels so the publisher can register an open even if your reader blocks images. This helps prevent automatic unsubscribes for inactivity.",
                   ),
                 ),
                 h.button

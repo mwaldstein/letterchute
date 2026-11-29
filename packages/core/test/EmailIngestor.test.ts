@@ -73,6 +73,7 @@ const makeStubRepo = (
         ...enc,
       })),
     } satisfies FeedEntryWithEnclosures),
+  createEntriesWithSharedEnclosures: () => Effect.die("unused"),
   pruneFeedBySize: () => Effect.succeed([]),
   pruneFeedByQuantity: () => Effect.succeed([]),
   pruneEntriesByQuantity: () => Effect.succeed(0),
@@ -100,7 +101,13 @@ const makeTestLayers = (options?: {
     LetterchuteConfigService,
     options?.config ?? prodConfig,
   );
-  const repoLayer = Layer.succeed(FeedRepository, makeStubRepo(options?.repo));
+  const repo = makeStubRepo(options?.repo);
+  const repoLayer = Layer.succeed(FeedRepository, {
+    ...repo,
+    createEntriesWithSharedEnclosures: options?.repo?.createEntriesWithSharedEnclosures ??
+      ((entries, enclosures) =>
+        Effect.forEach(entries, (entry) => repo.createEntryWithEnclosures({ ...entry, enclosures }))),
+  });
   const webSubLayer = Layer.succeed(WebSubHub, {
     validateCallbackUrl: () => Effect.die("unused"),
     verifyAndApplySubscription: () => Effect.die("unused"),

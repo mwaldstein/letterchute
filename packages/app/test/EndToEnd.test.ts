@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import {
   LetterchuteConfigService,
   defaultLetterchuteConfig,
@@ -215,6 +216,91 @@ describe("Letterchute full-stack end-to-end", () => {
     expect(afterDel.status).toBe(404);
   });
 
+  it("rolls back a failed multi-recipient SMTP delivery and shares the attachment on retry", async () => {
+    const createFeed = async (title: string): Promise<{ feedId: string; email: string }> => {
+      const response = await fetch(`${baseUrl}/feeds`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      expect(response.status).toBe(201);
+      return await response.json() as { feedId: string; email: string };
+    };
+    const first = await createFeed("First inbox");
+    const second = await createFeed("Second inbox");
+    const filesDir = path.join(tmpDir, "files");
+    await fs.mkdir(filesDir, { recursive: true });
+    const database = new DatabaseSync(path.join(tmpDir, "letterchute.db"));
+    const mail = nodemailer.createTransport({
+      host: "127.0.0.1",
+      port: smtpPort,
+      ignoreTLS: true,
+    });
+    const message = {
+      from: "sender@example.com",
+      to: [first.email, second.email],
+      subject: "Shared attachment",
+      text: "Test issue",
+      attachments: [{ filename: "report..final.pdf", content: "attachment bytes" }],
+    };
+
+    try {
+      const count = (table: string) =>
+        database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()?.count;
+      const before = {
+        entries: count("feedEntries"),
+        enclosures: count("feedEntryEnclosures"),
+        links: count("feedEntryEnclosureLinks"),
+        files: (await fs.readdir(filesDir)).sort(),
+      };
+
+      database.exec(`
+        CREATE TRIGGER fail_second_delivery BEFORE INSERT ON feedEntries
+        WHEN NEW.feedDbId = (SELECT id FROM feeds WHERE title = 'Second inbox')
+        BEGIN
+          SELECT RAISE(ABORT, 'synthetic delivery failure');
+        END
+      `);
+      await expect(mail.sendMail(message)).rejects.toMatchObject({
+        responseCode: 451,
+        command: "DATA",
+      });
+      expect(count("feedEntries")).toBe(before.entries);
+      expect(count("feedEntryEnclosures")).toBe(before.enclosures);
+      expect(count("feedEntryEnclosureLinks")).toBe(before.links);
+      expect((await fs.readdir(filesDir)).sort()).toEqual(before.files);
+
+      database.exec(`
+        DROP TRIGGER fail_second_delivery;
+        CREATE TRIGGER fail_icon_update BEFORE UPDATE OF emailIcon ON feeds
+        BEGIN
+          SELECT RAISE(ABORT, 'synthetic post-commit failure');
+        END
+      `);
+      expect((await mail.sendMail(message)).response).toMatch(/^250\b/);
+      expect(count("feedEntries")).toBe(Number(before.entries) + 2);
+      expect(count("feedEntryEnclosures")).toBe(Number(before.enclosures) + 1);
+      expect(count("feedEntryEnclosureLinks")).toBe(Number(before.links) + 2);
+
+      const fileUrls = [];
+      for (const { feedId } of [first, second]) {
+        const response = await fetch(`${baseUrl}/feeds/${feedId}.xml`);
+        expect(response.status).toBe(200);
+        const xml = await response.text();
+        expect(xml.match(/<entry>/g)).toHaveLength(1);
+        const fileUrl = xml.match(/href="([^"]+\/report\.\.final\.pdf)"/)?.[1];
+        expect(fileUrl).toBeDefined();
+        fileUrls.push(fileUrl);
+      }
+      expect(fileUrls[0]).toBe(fileUrls[1]);
+      expect(await (await fetch(fileUrls[0]!)).text()).toBe("attachment bytes");
+    } finally {
+      database.exec("DROP TRIGGER IF EXISTS fail_second_delivery; DROP TRIGGER IF EXISTS fail_icon_update");
+      database.close();
+      mail.close();
+    }
+  });
+
   it("uses existing Atomize data and lets Letterchute variables override legacy settings", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-config-"));
     try {
@@ -244,42 +330,36 @@ describe("Letterchute full-stack end-to-end", () => {
     }
   });
 
-  it("adopts legacy kill-the-newsletter.db (+ WAL/SHM) into letterchute.db when letterchute.db does not exist", async () => {
+  it("adopts a consistent KTN snapshot including committed WAL data and preserves the source", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "letterchute-adopt-"));
+    const sourcePath = path.join(dir, "kill-the-newsletter.db");
+    const source = new DatabaseSync(sourcePath);
     try {
-      await fs.writeFile(path.join(dir, "kill-the-newsletter.db"), "db-bytes");
-      await fs.writeFile(
-        path.join(dir, "kill-the-newsletter.db-wal"),
-        "wal-bytes",
-      );
-      await fs.writeFile(
-        path.join(dir, "kill-the-newsletter.db-shm"),
-        "shm-bytes",
-      );
-
-      const adopted = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
-      expect(adopted).toBe(true);
-      expect(await fs.readFile(path.join(dir, "letterchute.db"), "utf8")).toBe(
-        "db-bytes",
-      );
-      expect(await fs.readFile(path.join(dir, "letterchute.db-wal"), "utf8")).toBe(
-        "wal-bytes",
-      );
-      expect(await fs.readFile(path.join(dir, "letterchute.db-shm"), "utf8")).toBe(
-        "shm-bytes",
-      );
-
-      // Running again when letterchute.db already exists is a no-op even if a legacy file reappears
-      await fs.writeFile(
-        path.join(dir, "kill-the-newsletter.db"),
-        "newer-legacy",
-      );
-      const adoptedAgain = await Effect.runPromise(adoptLegacyKtnDatabase(dir));
-      expect(adoptedAgain).toBe(false);
-      expect(await fs.readFile(path.join(dir, "letterchute.db"), "utf8")).toBe(
-        "db-bytes",
-      );
+      source.exec(`
+        PRAGMA journal_mode = WAL;
+        PRAGMA wal_autocheckpoint = 0;
+        CREATE TABLE fixture (value TEXT NOT NULL);
+        INSERT INTO fixture VALUES ('checkpointed');
+        PRAGMA wal_checkpoint(TRUNCATE);
+        INSERT INTO fixture VALUES ('wal-only');
+      `);
+      expect((await fs.stat(`${sourcePath}-wal`)).size).toBeGreaterThan(0);
+      expect(await Effect.runPromise(adoptLegacyKtnDatabase(dir))).toBe(true);
+      expect(await Effect.runPromise(adoptLegacyKtnDatabase(dir))).toBe(false);
+      const snapshot = new DatabaseSync(path.join(dir, "letterchute.db"), { readOnly: true });
+      try {
+        expect(snapshot.prepare("SELECT value FROM fixture ORDER BY rowid").all()).toEqual([
+          { value: "checkpointed" },
+          { value: "wal-only" },
+        ]);
+      } finally {
+        snapshot.close();
+      }
+      expect(await fs.stat(sourcePath)).toBeDefined();
+      expect((await fs.stat(`${sourcePath}-wal`)).size).toBeGreaterThan(0);
+      expect(source.prepare("SELECT COUNT(*) AS count FROM fixture").get()?.count).toBe(2);
     } finally {
+      source.close();
       await fs.rm(dir, { recursive: true, force: true });
     }
   });

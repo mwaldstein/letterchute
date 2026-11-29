@@ -138,8 +138,8 @@ export const sanitizeFilename = (
   filename: string | null | undefined,
 ): string => {
   if (!filename || filename.trim() === "") return "untitled";
-  const cleaned = filename.replaceAll(/[^A-Za-z0-9_.-]/g, "-");
-  return cleaned.length > 0 ? cleaned.slice(0, 128) : "untitled";
+  const cleaned = filename.replaceAll(/[^A-Za-z0-9_.-]/g, "-").slice(0, 128);
+  return cleaned === "." || cleaned === ".." ? "untitled" : cleaned;
 };
 
 export const feedEmailAddress = (

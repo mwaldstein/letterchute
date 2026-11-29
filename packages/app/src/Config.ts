@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { backup, DatabaseSync } from "node:sqlite";
 import {
   defaultLetterchuteConfig,
   type LetterchuteConfig,
@@ -150,10 +151,14 @@ const fileExists = async (filePath: string): Promise<boolean> => {
   try {
     await fs.access(filePath);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isFileError(error, "ENOENT")) return false;
+    throw error;
   }
 };
+
+const isFileError = (error: unknown, code: string): boolean =>
+  error instanceof Error && "code" in error && error.code === code;
 
 export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
   Effect.gen(function* () {
@@ -168,14 +173,35 @@ export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
           return false;
         }
 
-        await fs.rename(legacyDbPath, letterchuteDbPath);
         for (const suffix of ["-wal", "-shm"]) {
-          const legacySidecar = `${legacyDbPath}${suffix}`;
-          if (await fileExists(legacySidecar)) {
-            await fs.rename(legacySidecar, `${letterchuteDbPath}${suffix}`);
+          if (await fileExists(`${letterchuteDbPath}${suffix}`)) {
+            throw new Error(`Found a SQLite sidecar without its database: ${letterchuteDbPath}${suffix}`);
           }
         }
-        return true;
+
+        // SQLite's backup API includes committed WAL data in a consistent
+        // snapshot. Publish the finished file without replacing any winner
+        // if another process also began adoption.
+        const staging = await fs.mkdtemp(path.join(dataDirectory, ".ktn-import-"));
+        const snapshot = path.join(staging, "snapshot.db");
+        try {
+          const source = new DatabaseSync(legacyDbPath, { readOnly: true });
+          try {
+            await backup(source, snapshot);
+          } finally {
+            source.close();
+          }
+
+          try {
+            await fs.link(snapshot, letterchuteDbPath);
+          } catch (error) {
+            if (isFileError(error, "EEXIST")) return false;
+            throw error;
+          }
+          return true;
+        } finally {
+          await fs.rm(staging, { recursive: true, force: true });
+        }
       },
       catch: (cause) =>
         new Error(
@@ -185,7 +211,7 @@ export const adoptLegacyKtnDatabase = (dataDirectory: string) =>
 
     if (adopted) {
       yield* Effect.logInfo(
-        "Adopted legacy Kill the Newsletter database file",
+        "Created a Letterchute database snapshot from Kill the Newsletter",
       ).pipe(
         Effect.annotateLogs({
           from: legacyDbPath,

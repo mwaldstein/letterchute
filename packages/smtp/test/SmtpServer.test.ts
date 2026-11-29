@@ -106,6 +106,8 @@ const makeInMemoryFeedRepositoryLayer = (state: TestHarnessState) => {
         state.entries.push(entry);
         return entry;
       }),
+    createEntriesWithSharedEnclosures: (entries, enclosures) =>
+      Effect.forEach(entries, (entry) => repo.createEntryWithEnclosures({ ...entry, enclosures })),
     pruneFeedBySize: () => Effect.succeed([]),
     pruneFeedByQuantity: () => Effect.succeed([]),
     pruneEntriesByQuantity: () => Effect.succeed(0),

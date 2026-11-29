@@ -172,6 +172,7 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
             });
             return entry;
           }),
+        createEntriesWithSharedEnclosures: () => Effect.die("unused"),
         pruneFeedBySize: () => Effect.succeed([]),
         pruneFeedByQuantity: () => Effect.succeed([]),
         pruneEntriesByQuantity: () => Effect.succeed(0),

@@ -1,4 +1,6 @@
 import {
+  type CreateEntryEnclosureInput,
+  type CreateEntryParams,
   type Enclosure,
   type Feed,
   type FeedEntry,
@@ -131,6 +133,58 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* runMigrations;
+
+    const createEntriesWithSharedEnclosures = (
+      entries: ReadonlyArray<Omit<CreateEntryParams, "enclosures">>,
+      enclosureInputs: ReadonlyArray<CreateEntryEnclosureInput>,
+    ) => {
+      if (entries.length === 0) return Effect.succeed([]);
+
+      return sql.withTransaction(
+        Effect.gen(function* () {
+          const enclosures = yield* Effect.forEach(enclosureInputs, (enc) =>
+            Effect.gen(function* () {
+              const [row] = yield* sql<EnclosureRow>`
+                INSERT INTO feedEntryEnclosures (publicId, mimeType, length, filename)
+                VALUES (${enc.publicId}, ${enc.mimeType}, ${enc.length}, ${enc.filename})
+                RETURNING id, publicId, mimeType, length, filename
+              `;
+              if (!row) {
+                return yield* Effect.fail(new StorageError({
+                  operation: "createEntriesWithSharedEnclosures",
+                  cause: new Error("INSERT INTO feedEntryEnclosures returned no rows"),
+                }));
+              }
+              return rowToEnclosure(row);
+            }),
+          );
+
+          return yield* Effect.forEach(entries, (params) =>
+            Effect.gen(function* () {
+              const [row] = yield* sql<FeedEntryRow>`
+                INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
+                VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${params.rawContent ?? null}, ${params.alternateFeedUrl})
+                RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
+              `;
+              if (!row) {
+                return yield* Effect.fail(new StorageError({
+                  operation: "createEntriesWithSharedEnclosures",
+                  cause: new Error("INSERT INTO feedEntries returned no rows"),
+                }));
+              }
+              const entry = rowToFeedEntry(row);
+              for (const enclosure of enclosures) {
+                yield* sql`
+                  INSERT INTO feedEntryEnclosureLinks (feedEntryId, enclosureId)
+                  VALUES (${entry.id}, ${enclosure.id})
+                `;
+              }
+              return { ...entry, enclosures };
+            }),
+          );
+        }),
+      ).pipe(Effect.mapError(mapSqlError("createEntriesWithSharedEnclosures")));
+    };
 
     const repo: FeedRepositoryShape = {
       createFeed: (params) =>
@@ -322,62 +376,12 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           });
         }).pipe(Effect.mapError(mapSqlError("getEntry"))),
 
-      createEntryWithEnclosures: (params) =>
-        sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const rawContent = params.rawContent ?? null;
-              const entryRows = yield* sql<FeedEntryRow>`
-                INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
-                VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${rawContent}, ${params.alternateFeedUrl})
-                RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
-              `;
-              const entryRow = entryRows[0];
-              if (!entryRow) {
-                return yield* Effect.fail(
-                  new StorageError({
-                    operation: "createEntryWithEnclosures",
-                    cause: new Error(
-                      "INSERT INTO feedEntries returned no rows",
-                    ),
-                  }),
-                );
-              }
-              const entry = rowToFeedEntry(entryRow);
-              const enclosures: Array<Enclosure> = [];
+      createEntryWithEnclosures: ({ enclosures, ...entry }) =>
+        createEntriesWithSharedEnclosures([entry], enclosures).pipe(
+          Effect.map(([created]) => created!),
+        ),
 
-              for (const enc of params.enclosures) {
-                const encRows = yield* sql<EnclosureRow>`
-                  INSERT INTO feedEntryEnclosures (publicId, mimeType, length, filename)
-                  VALUES (${enc.publicId}, ${enc.mimeType}, ${enc.length}, ${enc.filename})
-                  RETURNING id, publicId, mimeType, length, filename
-                `;
-                const encRow = encRows[0];
-                if (!encRow) {
-                  return yield* Effect.fail(
-                    new StorageError({
-                      operation: "createEntryWithEnclosures",
-                      cause: new Error(
-                        "INSERT INTO feedEntryEnclosures returned no rows",
-                      ),
-                    }),
-                  );
-                }
-                const enclosure = rowToEnclosure(encRow);
-                yield* sql`
-                  INSERT INTO feedEntryEnclosureLinks (feedEntryId, enclosureId)
-                  VALUES (${entry.id}, ${enclosure.id})
-                `;
-                enclosures.push(enclosure);
-              }
-
-              return {
-                ...entry,
-                enclosures,
-              };
-            }),
-          )
-          .pipe(Effect.mapError(mapSqlError("createEntryWithEnclosures"))),
+      createEntriesWithSharedEnclosures,
 
       pruneFeedBySize: (feedDbId, maxBytes) =>
         sql

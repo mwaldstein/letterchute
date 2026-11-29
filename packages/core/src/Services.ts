@@ -82,6 +82,10 @@ export interface FeedRepositoryShape {
   readonly createEntryWithEnclosures: (
     params: CreateEntryParams,
   ) => Effect.Effect<FeedEntryWithEnclosures, StorageError>;
+  readonly createEntriesWithSharedEnclosures: (
+    entries: ReadonlyArray<Omit<CreateEntryParams, "enclosures">>,
+    enclosures: ReadonlyArray<CreateEntryEnclosureInput>,
+  ) => Effect.Effect<ReadonlyArray<FeedEntryWithEnclosures>, StorageError>;
   readonly pruneFeedBySize: (
     feedDbId: number,
     maxBytes: number,

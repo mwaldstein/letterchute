@@ -363,8 +363,9 @@ describe("Letterchute full-stack end-to-end", () => {
       expect(result.headers.get("cache-control")).toBe("private, no-store");
       const xml = await result.text();
       expect(xml).toContain(`daily:${yesterday}`);
-      expect(xml).toContain("SMTP messages ingested: 7");
-      expect(xml).toContain("Permanent SMTP rejection responses (5xx): 3");
+      expect(xml).toContain('<content type="html">');
+      expect(xml).toMatch(/SMTP messages ingested&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;7&lt;\/strong&gt;&lt;\/td&gt;/);
+      expect(xml).toMatch(/Permanent SMTP rejection responses \(5xx\)&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;3&lt;\/strong&gt;&lt;\/td&gt;/);
       expect(xml).toContain(`incident:${today}:tlsCertificate`);
       expect(xml).toContain("2 occurrences recorded");
       expect(xml).not.toContain(statusToken);

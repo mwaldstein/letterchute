@@ -3,21 +3,21 @@ import { escapeXml } from "./AtomRenderer.js";
 import type { StorageError } from "./Errors.js";
 
 export const statusMetrics = {
-  starts: { label: "Service starts", severity: "info" },
   messages: { label: "SMTP messages ingested", severity: "info" },
   deliveries: { label: "Feed entries delivered", severity: "info" },
   enclosures: { label: "Attachments stored", severity: "info" },
   rejected: { label: "Permanent SMTP rejection responses (5xx)", severity: "info" },
   deferred: { label: "Temporary SMTP failure responses (4xx)", severity: "info" },
+  starts: { label: "Service starts", severity: "info" },
+  tlsReloads: { label: "SMTP TLS certificate reloads", severity: "info" },
   smtpDelivery: { label: "SMTP delivery failures", severity: "error" },
   smtpServer: { label: "SMTP server or socket errors", severity: "error" },
-  tlsHandshake: { label: "SMTP TLS handshake failures", severity: "warning" },
   tlsCertificate: { label: "SMTP TLS certificate load or reload failures", severity: "error" },
   tlsExpired: { label: "SMTP TLS certificate has expired", severity: "error" },
-  tlsExpiring: { label: "SMTP TLS certificate expires within 14 days", severity: "warning" },
-  tlsReloads: { label: "SMTP TLS certificate reloads", severity: "info" },
   http: { label: "HTTP route failures", severity: "error" },
   retention: { label: "Retention cleanup failures", severity: "error" },
+  tlsHandshake: { label: "SMTP TLS handshake failures", severity: "warning" },
+  tlsExpiring: { label: "SMTP TLS certificate expires within 14 days", severity: "warning" },
   maintenance: { label: "Attachment cleanup or delivery maintenance failures", severity: "warning" },
   webSub: { label: "WebSub verification or delivery failures", severity: "warning" },
 } as const;
@@ -57,6 +57,23 @@ const dayMillis = 86_400_000;
 export const statusFeedWindowStart = (now: Date): string =>
   new Date(now.getTime() - 30 * dayMillis).toISOString().slice(0, 10);
 
+const formatCount = (value: number): string => value.toLocaleString("en-US");
+
+const renderMetricSection = (
+  heading: string,
+  columnHeading: string,
+  items: ReadonlyArray<{ readonly label: string; readonly count: number }>,
+): string => {
+  const rowsHtml = items
+    .map(({ label, count }) => {
+      const formatted = formatCount(count);
+      const countCell = count > 0 ? `<strong>${formatted}</strong>` : formatted;
+      return `<tr><td style="padding:4px 8px">${escapeXml(label)}</td><td style="padding:4px 8px;text-align:right;white-space:nowrap">${countCell}</td></tr>`;
+    })
+    .join("");
+  return `<h3>${escapeXml(heading)}</h3><table style="border-collapse:collapse;width:100%;max-width:36em"><thead><tr><th style="padding:4px 8px;text-align:left">${escapeXml(columnHeading)}</th><th style="padding:4px 8px;text-align:right;white-space:nowrap">Count</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+};
+
 export const renderStatusFeed = (params: {
   readonly baseUrl: string;
   readonly now: Date;
@@ -65,8 +82,13 @@ export const renderStatusFeed = (params: {
 }): string => {
   const { baseUrl, now, firstDay, rows } = params;
   const today = now.toISOString().slice(0, 10);
-  const entries: Array<{ id: string; title: string; updated: string; summary: string }> = [];
+  const entries: Array<{ id: string; title: string; updated: string; contentHtml: string }> = [];
   const metrics = Object.keys(statusMetrics) as StatusMetric[];
+  const metricsBySeverity = (severity: "info" | "error" | "warning") =>
+    metrics.filter((metric) => statusMetrics[metric].severity === severity);
+  const infoMetrics = metricsBySeverity("info");
+  const errorMetrics = metricsBySeverity("error");
+  const warningMetrics = metricsBySeverity("warning");
   const since = statusFeedWindowStart(now);
   if (firstDay !== null) {
     const first = Math.max(Date.parse(firstDay), Date.parse(since));
@@ -74,32 +96,37 @@ export const renderStatusFeed = (params: {
       const day = new Date(ms).toISOString().slice(0, 10);
       const daily = rows.filter((row) => row.day === day);
       const count = (metric: StatusMetric) => daily.find((row) => row.metric === metric)?.count ?? 0;
-      const totals = (severity: "error" | "warning") =>
-        metrics.filter((metric) => statusMetrics[metric].severity === severity)
-          .reduce((total, metric) => total + count(metric), 0);
+      const toItems = (list: ReadonlyArray<StatusMetric>) =>
+        list.map((metric) => ({ label: statusMetrics[metric].label, count: count(metric) }));
+      const activeErrors = toItems(errorMetrics).filter((item) => item.count > 0);
+      const activeWarnings = toItems(warningMetrics).filter((item) => item.count > 0);
+      const errorTotal = activeErrors.reduce((total, item) => total + item.count, 0);
+      const warningTotal = activeWarnings.reduce((total, item) => total + item.count, 0);
+      const parts = [
+        `<p><strong>Errors:</strong> ${formatCount(errorTotal)} · <strong>Warnings:</strong> ${formatCount(warningTotal)}</p>`,
+        ...(day === firstDay ? ["<p><em>Collection began during this UTC day.</em></p>"] : []),
+        ...(daily.length === 0 ? ["<p><em>No events recorded. This is not an uptime check.</em></p>"] : []),
+        ...(activeErrors.length > 0 ? [renderMetricSection("Errors", "Category", activeErrors)] : []),
+        ...(activeWarnings.length > 0 ? [renderMetricSection("Warnings", "Category", activeWarnings)] : []),
+        ...(daily.length > 0 ? [renderMetricSection("Activity", "Metric", toItems(infoMetrics))] : []),
+      ];
       entries.push({
         id: `daily:${day}`,
         title: `Daily status · ${day} (UTC)`,
         updated: new Date(ms + dayMillis).toISOString(),
-        summary: [
-          ...(day === firstDay ? ["Collection began during this UTC day."] : []),
-          ...(daily.length === 0 ? ["No events recorded. This is not an uptime check."] : []),
-          `Errors: ${totals("error")}`,
-          `Warnings: ${totals("warning")}`,
-          ...metrics.map((metric) => `${statusMetrics[metric].label}: ${count(metric)}`),
-        ].join("\n"),
+        contentHtml: parts.join("\n"),
       });
     }
   }
   for (const row of rows) {
     const metric = statusMetrics[row.metric];
-    if (!metric || metric.severity === "info") continue;
+    if (!metric || metric.severity === "info" || row.count <= 0) continue;
     const { severity, label } = metric;
     entries.push({
       id: `incident:${row.day}:${row.metric}`,
       title: `${severity === "error" ? "Error" : "Warning"} · ${label} · ${row.day} (UTC)`,
       updated: row.updatedAt,
-      summary: `${row.count} occurrence${row.count === 1 ? "" : "s"} recorded on ${row.day} UTC. See service logs for diagnostics.`,
+      contentHtml: `<p>${formatCount(row.count)} occurrence${row.count === 1 ? "" : "s"} recorded on ${escapeXml(row.day)} (UTC).</p>\n<p>See service logs for diagnostics.</p>`,
     });
   }
   entries.sort((a, b) => b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id));
@@ -114,7 +141,7 @@ ${entries.map((entry) => `  <entry>
     <id>${escapeXml(baseUrl + "/status.xml#" + entry.id)}</id>
     <title>${escapeXml(entry.title)}</title>
     <updated>${entry.updated}</updated>
-    <content type="text">${escapeXml(entry.summary)}</content>
+    <content type="html">${escapeXml(entry.contentHtml)}</content>
   </entry>`).join("\n")}
 </feed>
 `;

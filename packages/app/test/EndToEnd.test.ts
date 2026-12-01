@@ -49,9 +49,7 @@ describe("Letterchute full-stack end-to-end", () => {
       FetchHttpClient.layer,
     );
     const webSub = WebSubHubLive.pipe(Layer.provide(base));
-    const ingestor = EmailIngestorLive.pipe(
-      Layer.provide(Layer.merge(base, webSub)),
-    );
+    const ingestor = EmailIngestorLive.pipe(Layer.provide(Layer.merge(base, webSub)));
     return Layer.mergeAll(base, webSub, ingestor);
   };
 
@@ -65,9 +63,7 @@ describe("Letterchute full-stack end-to-end", () => {
       port: 0,
     });
 
-    const httpCtx = await Effect.runPromise(
-      Layer.buildWithScope(httpServerLayer, scope),
-    );
+    const httpCtx = await Effect.runPromise(Layer.buildWithScope(httpServerLayer, scope));
     const server = Context.get(httpCtx, HttpServer.HttpServer);
     baseUrl = HttpServer.formatAddress(server.address);
     servicesLayer = buildTestServices(tmpDir, baseUrl);
@@ -80,9 +76,7 @@ describe("Letterchute full-stack end-to-end", () => {
       makeSmtpServerLayer({ host: "127.0.0.1", port: 0 }),
     ).pipe(Layer.provideMerge(servicesLayer));
 
-    const ctx = await Effect.runPromise(
-      Layer.buildWithScope(fullLayer, scope),
-    );
+    const ctx = await Effect.runPromise(Layer.buildWithScope(fullLayer, scope));
     const smtpHandle = Context.get(ctx, SmtpServerService);
     smtpPort = smtpHandle.port;
     expect(smtpPort).toBeGreaterThan(0);
@@ -182,9 +176,7 @@ describe("Letterchute full-stack end-to-end", () => {
     expect(altMatch?.[1]).toBeTruthy();
     const entryRes = await fetch(`${baseUrl}${altMatch![1]}`);
     expect(entryRes.status).toBe(200);
-    expect(entryRes.headers.get("content-security-policy")).toContain(
-      "frame-ancestors 'none'",
-    );
+    expect(entryRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     const entryHtml = await entryRes.text();
     expect(entryHtml).toContain("Hello Effect!");
     const imgMatch = entryHtml.match(/src="(\/files\/[^"]+\/hero\.png)"/);
@@ -230,7 +222,7 @@ describe("Letterchute full-stack end-to-end", () => {
         body: JSON.stringify({ title }),
       });
       expect(response.status).toBe(201);
-      return await response.json() as { feedId: string; email: string };
+      return (await response.json()) as { feedId: string; email: string };
     };
     const first = await createFeed("First inbox");
     const second = await createFeed("Second inbox");
@@ -257,7 +249,7 @@ describe("Letterchute full-stack end-to-end", () => {
         entries: count("feedEntries"),
         enclosures: count("feedEntryEnclosures"),
         links: count("feedEntryEnclosureLinks"),
-        files: (await fs.readdir(filesDir)).sort(),
+        files: (await fs.readdir(filesDir)).toSorted(),
       };
 
       database.exec(`
@@ -274,7 +266,7 @@ describe("Letterchute full-stack end-to-end", () => {
       expect(count("feedEntries")).toBe(before.entries);
       expect(count("feedEntryEnclosures")).toBe(before.enclosures);
       expect(count("feedEntryEnclosureLinks")).toBe(before.links);
-      expect((await fs.readdir(filesDir)).sort()).toEqual(before.files);
+      expect((await fs.readdir(filesDir)).toSorted()).toEqual(before.files);
 
       database.exec(`
         DROP TRIGGER fail_second_delivery;
@@ -301,7 +293,9 @@ describe("Letterchute full-stack end-to-end", () => {
       expect(fileUrls[0]).toBe(fileUrls[1]);
       expect(await (await fetch(fileUrls[0]!)).text()).toBe("attachment bytes");
     } finally {
-      database.exec("DROP TRIGGER IF EXISTS fail_second_delivery; DROP TRIGGER IF EXISTS fail_icon_update");
+      database.exec(
+        "DROP TRIGGER IF EXISTS fail_second_delivery; DROP TRIGGER IF EXISTS fail_icon_update",
+      );
       database.close();
       mail.close();
     }
@@ -313,39 +307,57 @@ describe("Letterchute full-stack end-to-end", () => {
     const unauthenticated = await fetch(statusUrl);
     expect(unauthenticated.status).toBe(401);
     expect(unauthenticated.headers.get("www-authenticate")).toContain("Basic");
-    expect((await fetch(statusUrl, {
-      headers: { authorization: "Basic " + Buffer.from("status:incorrect").toString("base64") },
-    })).status).toBe(401);
+    expect(
+      (
+        await fetch(statusUrl, {
+          headers: { authorization: "Basic " + Buffer.from("status:incorrect").toString("base64") },
+        })
+      ).status,
+    ).toBe(401);
 
     const db = new DatabaseSync(path.join(tmpDir, "letterchute.db"));
     const smtp = nodemailer.createTransport({ host: "127.0.0.1", port: smtpPort, ignoreTLS: true });
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const today = new Date().toISOString().slice(0, 10);
-    const count = (metric: string) => Number(db.prepare(
-      "SELECT SUM(count) AS n FROM statusDailyCounters WHERE metric = ?",
-    ).get(metric)?.n ?? 0);
+    const count = (metric: string) =>
+      Number(
+        db.prepare("SELECT SUM(count) AS n FROM statusDailyCounters WHERE metric = ?").get(metric)
+          ?.n ?? 0,
+      );
     let feedId: string | undefined;
 
     try {
-      const before = { messages: count("messages"), deliveries: count("deliveries"), rejected: count("rejected") };
+      const before = {
+        messages: count("messages"),
+        deliveries: count("deliveries"),
+        rejected: count("rejected"),
+      };
       const response = await fetch(`${baseUrl}/feeds`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ title: "Private title outside the status feed" }),
       });
-      const feed = await response.json() as { feedId: string; email: string };
+      const feed = (await response.json()) as { feedId: string; email: string };
       feedId = feed.feedId;
-      await smtp.sendMail({ from: "writer@example.com", to: feed.email, text: "Private message body" });
-      await expect(smtp.sendMail({
-        from: "writer@example.com",
-        to: "missing-status-probe@localhost",
-        text: "Rejected mail",
-      })).rejects.toMatchObject({ responseCode: 550 });
-      await expect(smtp.sendMail({
+      await smtp.sendMail({
         from: "writer@example.com",
         to: feed.email,
-        text: "a".repeat(600_000),
-      })).rejects.toMatchObject({ responseCode: 552 });
+        text: "Private message body",
+      });
+      await expect(
+        smtp.sendMail({
+          from: "writer@example.com",
+          to: "missing-status-probe@localhost",
+          text: "Rejected mail",
+        }),
+      ).rejects.toMatchObject({ responseCode: 550 });
+      await expect(
+        smtp.sendMail({
+          from: "writer@example.com",
+          to: feed.email,
+          text: "a".repeat(600_000),
+        }),
+      ).rejects.toMatchObject({ responseCode: 552 });
       await expect.poll(() => count("rejected")).toBe(before.rejected + 2);
       expect(count("messages")).toBe(before.messages + 1);
       expect(count("deliveries")).toBe(before.deliveries + 1);
@@ -364,8 +376,12 @@ describe("Letterchute full-stack end-to-end", () => {
       const xml = await result.text();
       expect(xml).toContain(`daily:${yesterday}`);
       expect(xml).toContain('<content type="html">');
-      expect(xml).toMatch(/SMTP messages ingested&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;7&lt;\/strong&gt;&lt;\/td&gt;/);
-      expect(xml).toMatch(/Permanent SMTP rejection responses \(5xx\)&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;3&lt;\/strong&gt;&lt;\/td&gt;/);
+      expect(xml).toMatch(
+        /SMTP messages ingested&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;7&lt;\/strong&gt;&lt;\/td&gt;/,
+      );
+      expect(xml).toMatch(
+        /Permanent SMTP rejection responses \(5xx\)&lt;\/td&gt;&lt;td[\s\S]*?&gt;&lt;strong&gt;3&lt;\/strong&gt;&lt;\/td&gt;/,
+      );
       expect(xml).toContain(`incident:${today}:tlsCertificate`);
       expect(xml).toContain("2 occurrences recorded");
       expect(xml).not.toContain(statusToken);
@@ -385,37 +401,54 @@ describe("Letterchute full-stack end-to-end", () => {
 
   it("serves status without its own authentication when no token is configured", async () => {
     const dataDirectory = await fs.mkdtemp(path.join(tmpDir, "status-no-token-"));
-    const config = await Effect.runPromise(loadAppConfig.pipe(
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({
-        LETTERCHUTE_DATA_DIR: dataDirectory,
-      }))),
-    ));
+    const config = await Effect.runPromise(
+      loadAppConfig.pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              LETTERCHUTE_DATA_DIR: dataDirectory,
+            }),
+          ),
+        ),
+      ),
+    );
     const httpLayer = HttpRouter.serve(LetterchuteHttpRoutesLive, {
       disableLogger: true,
       disableListenLog: true,
-    }).pipe(Layer.provideMerge(Layer.mergeAll(
-      NodeHttpServer.layer(createServer, { host: "127.0.0.1", port: 0 }),
-      makeLetterchuteServicesLayer(config),
-    )));
+    }).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          NodeHttpServer.layer(createServer, { host: "127.0.0.1", port: 0 }),
+          makeLetterchuteServicesLayer(config),
+        ),
+      ),
+    );
 
-    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-      const server = Context.get(yield* Layer.build(httpLayer), HttpServer.HttpServer);
-      const statusUrl = `${HttpServer.formatAddress(server.address)}/status.xml`;
-      yield* Effect.promise(async () => {
-        const publicResponse = await fetch(statusUrl);
-        expect(publicResponse.status).toBe(200);
-        expect(publicResponse.headers.get("content-type")).toContain("application/atom+xml");
-        expect(publicResponse.headers.get("www-authenticate")).toBeNull();
-        const xml = await publicResponse.text();
-        expect(xml).toContain("<title>Letterchute status</title>");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const server = Context.get(yield* Layer.build(httpLayer), HttpServer.HttpServer);
+          const statusUrl = `${HttpServer.formatAddress(server.address)}/status.xml`;
+          yield* Effect.promise(async () => {
+            const publicResponse = await fetch(statusUrl);
+            expect(publicResponse.status).toBe(200);
+            expect(publicResponse.headers.get("content-type")).toContain("application/atom+xml");
+            expect(publicResponse.headers.get("www-authenticate")).toBeNull();
+            const xml = await publicResponse.text();
+            expect(xml).toContain("<title>Letterchute status</title>");
 
-        const proxiedResponse = await fetch(statusUrl, {
-          headers: { authorization: "Basic " + Buffer.from("proxy-user:proxy-password").toString("base64") },
-        });
-        expect(proxiedResponse.status).toBe(200);
-        expect(await proxiedResponse.text()).toBe(xml);
-      });
-    })));
+            const proxiedResponse = await fetch(statusUrl, {
+              headers: {
+                authorization:
+                  "Basic " + Buffer.from("proxy-user:proxy-password").toString("base64"),
+              },
+            });
+            expect(proxiedResponse.status).toBe(200);
+            expect(await proxiedResponse.text()).toBe(xml);
+          });
+        }),
+      ),
+    );
   });
 
   it("uses existing Atomize data and lets Letterchute variables override legacy settings", async () => {
@@ -427,12 +460,14 @@ describe("Letterchute full-stack end-to-end", () => {
       const config = await Effect.runPromise(
         loadAppConfig.pipe(
           Effect.provide(
-            ConfigProvider.layer(ConfigProvider.fromUnknown({
-              ATOMIZE_DATA_DIR: dir,
-              ATOMIZE_HOSTNAME: "legacy.example",
-              ATOMIZE_HTTP_PORT: "3001",
-              LETTERCHUTE_HTTP_PORT: "3002",
-            })),
+            ConfigProvider.layer(
+              ConfigProvider.fromUnknown({
+                ATOMIZE_DATA_DIR: dir,
+                ATOMIZE_HOSTNAME: "legacy.example",
+                ATOMIZE_HTTP_PORT: "3001",
+                LETTERCHUTE_HTTP_PORT: "3002",
+              }),
+            ),
           ),
         ),
       );

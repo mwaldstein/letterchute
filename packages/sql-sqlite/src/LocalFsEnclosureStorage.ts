@@ -1,20 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  EnclosureStorage,
-  type EnclosureStorageShape,
-  StorageError,
-} from "@letterchute/core";
+import { EnclosureStorage, type EnclosureStorageShape, StorageError } from "@letterchute/core";
 import { Effect, Layer, Option } from "effect";
 
 const isValidPathSegment = (segment: string): boolean => {
   if (segment.length === 0) return false;
   if (segment === "." || segment === "..") return false;
-  if (
-    segment.includes("/") ||
-    segment.includes("\\") ||
-    segment.includes("\0")
-  ) {
+  if (segment.includes("/") || segment.includes("\\") || segment.includes("\0")) {
     return false;
   }
   return true;
@@ -69,12 +61,7 @@ export const makeLocalFsEnclosureStorageLayer = (
     put: (publicId, filename, content) =>
       Effect.gen(function* () {
         const dirPath = yield* resolveSafePath(filesRoot, "put", publicId);
-        const filePath = yield* resolveSafePath(
-          filesRoot,
-          "put",
-          publicId,
-          filename,
-        );
+        const filePath = yield* resolveSafePath(filesRoot, "put", publicId, filename);
         yield* Effect.tryPromise({
           try: async () => {
             await fs.mkdir(dirPath, { recursive: true });
@@ -86,12 +73,7 @@ export const makeLocalFsEnclosureStorageLayer = (
 
     get: (publicId, filename) =>
       Effect.gen(function* () {
-        const filePath = yield* resolveSafePath(
-          filesRoot,
-          "get",
-          publicId,
-          filename,
-        );
+        const filePath = yield* resolveSafePath(filesRoot, "get", publicId, filename);
         return yield* Effect.tryPromise({
           try: async (): Promise<Option.Option<Uint8Array>> => {
             try {

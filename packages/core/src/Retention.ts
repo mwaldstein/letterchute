@@ -1,10 +1,6 @@
 import { recordStatus } from "./StatusFeed.js";
-import { Clock, Duration, Effect, Schedule } from "effect";
-import {
-  LetterchuteConfigService,
-  EnclosureStorage,
-  FeedRepository,
-} from "./Services.js";
+import { DateTime, Duration, Effect, Schedule } from "effect";
+import { LetterchuteConfigService, EnclosureStorage, FeedRepository } from "./Services.js";
 
 export interface RetentionReport {
   readonly deletedEntries: number;
@@ -16,25 +12,23 @@ export const runRetentionOnce = Effect.gen(function* () {
   const config = yield* LetterchuteConfigService;
   const repo = yield* FeedRepository;
   const storage = yield* EnclosureStorage;
-  const nowMs = yield* Clock.currentTimeMillis;
+  const now = yield* DateTime.now;
 
-  const webSubCutoffIso = new Date(
-    nowMs - config.webSubLeaseSeconds * 1000,
-  ).toISOString();
+  const webSubCutoffIso = DateTime.formatIso(
+    DateTime.subtractDuration(now, Duration.seconds(config.webSubLeaseSeconds)),
+  );
 
   let deletedEntries = 0;
   switch (config.retentionPolicy._tag) {
     case "Duration": {
-      const entryCutoffIso = new Date(
-        nowMs - config.retentionPolicy.days * 24 * 60 * 60 * 1000,
-      ).toISOString();
+      const entryCutoffIso = DateTime.formatIso(
+        DateTime.subtractDuration(now, Duration.days(config.retentionPolicy.days)),
+      );
       deletedEntries = yield* repo.deleteExpiredEntries(entryCutoffIso);
       break;
     }
     case "Quantity": {
-      deletedEntries = yield* repo.pruneEntriesByQuantity(
-        config.retentionPolicy.maxEntries,
-      );
+      deletedEntries = yield* repo.pruneEntriesByQuantity(config.retentionPolicy.maxEntries);
       break;
     }
     case "All": {
@@ -71,17 +65,14 @@ export const runRetentionOnce = Effect.gen(function* () {
     Effect.annotateLogs({
       deletedEntries: report.deletedEntries,
       deletedOrphanEnclosures: report.deletedOrphanEnclosures,
-      deletedExpiredWebSubSubscriptions:
-        report.deletedExpiredWebSubSubscriptions,
+      deletedExpiredWebSubSubscriptions: report.deletedExpiredWebSubSubscriptions,
     }),
   );
 
   return report;
 });
 
-export const makeRetentionLoop = (
-  interval: Duration.Input = "1 hour",
-) =>
+export const makeRetentionLoop = (interval: Duration.Input = "1 hour") =>
   runRetentionOnce.pipe(
     Effect.catchCause((cause) =>
       Effect.logError("Retention cleanup failed").pipe(

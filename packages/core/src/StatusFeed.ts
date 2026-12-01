@@ -8,6 +8,8 @@ export const statusMetrics = {
   enclosures: { label: "Attachments stored", severity: "info" },
   rejected: { label: "Permanent SMTP rejection responses (5xx)", severity: "info" },
   deferred: { label: "Temporary SMTP failure responses (4xx)", severity: "info" },
+  tlsClientIncompatible: { label: "Incompatible SMTP TLS client handshakes", severity: "info" },
+  smtpThrottled: { label: "Temporarily throttled SMTP connections", severity: "info" },
   starts: { label: "Service starts", severity: "info" },
   tlsReloads: { label: "SMTP TLS certificate reloads", severity: "info" },
   smtpDelivery: { label: "SMTP delivery failures", severity: "error" },
@@ -18,7 +20,10 @@ export const statusMetrics = {
   retention: { label: "Retention cleanup failures", severity: "error" },
   tlsHandshake: { label: "SMTP TLS handshake failures", severity: "warning" },
   tlsExpiring: { label: "SMTP TLS certificate expires within 14 days", severity: "warning" },
-  maintenance: { label: "Attachment cleanup or delivery maintenance failures", severity: "warning" },
+  maintenance: {
+    label: "Attachment cleanup or delivery maintenance failures",
+    severity: "warning",
+  },
   webSub: { label: "WebSub verification or delivery failures", severity: "warning" },
 } as const;
 
@@ -32,23 +37,29 @@ export interface StatusRow {
   readonly updatedAt: string;
 }
 
-export class StatusFeed extends Context.Service<StatusFeed, {
-  readonly token: string | undefined;
-  readonly record: (counts: StatusCounts) => Effect.Effect<void, StorageError>;
-  readonly read: (sinceDay: string) => Effect.Effect<{
-    readonly firstDay: string | null;
-    readonly rows: ReadonlyArray<StatusRow>;
-  }, StorageError>;
-}>()("@letterchute/core/StatusFeed") {}
+export class StatusFeed extends Context.Service<
+  StatusFeed,
+  {
+    readonly token: string | undefined;
+    readonly record: (counts: StatusCounts) => Effect.Effect<void, StorageError>;
+    readonly read: (sinceDay: string) => Effect.Effect<
+      {
+        readonly firstDay: string | null;
+        readonly rows: ReadonlyArray<StatusRow>;
+      },
+      StorageError
+    >;
+  }
+>()("@letterchute/core/StatusFeed") {}
 
 // Telemetry must not turn an accepted delivery into a temporary SMTP failure.
 export const recordStatus = (counts: StatusCounts) =>
   Effect.serviceOption(StatusFeed).pipe(
     Effect.flatMap((status) =>
       Option.isSome(status)
-        ? status.value.record(counts).pipe(
-            Effect.catch(() => Effect.logWarning("Could not record status feed metrics")),
-          )
+        ? status.value
+            .record(counts)
+            .pipe(Effect.catch(() => Effect.logWarning("Could not record status feed metrics")))
         : Effect.void,
     ),
   );
@@ -95,7 +106,8 @@ export const renderStatusFeed = (params: {
     for (let ms = Date.parse(today) - dayMillis; ms >= first; ms -= dayMillis) {
       const day = new Date(ms).toISOString().slice(0, 10);
       const daily = rows.filter((row) => row.day === day);
-      const count = (metric: StatusMetric) => daily.find((row) => row.metric === metric)?.count ?? 0;
+      const count = (metric: StatusMetric) =>
+        daily.find((row) => row.metric === metric)?.count ?? 0;
       const toItems = (list: ReadonlyArray<StatusMetric>) =>
         list.map((metric) => ({ label: statusMetrics[metric].label, count: count(metric) }));
       const activeErrors = toItems(errorMetrics).filter((item) => item.count > 0);
@@ -105,10 +117,18 @@ export const renderStatusFeed = (params: {
       const parts = [
         `<p><strong>Errors:</strong> ${formatCount(errorTotal)} · <strong>Warnings:</strong> ${formatCount(warningTotal)}</p>`,
         ...(day === firstDay ? ["<p><em>Collection began during this UTC day.</em></p>"] : []),
-        ...(daily.length === 0 ? ["<p><em>No events recorded. This is not an uptime check.</em></p>"] : []),
-        ...(activeErrors.length > 0 ? [renderMetricSection("Errors", "Category", activeErrors)] : []),
-        ...(activeWarnings.length > 0 ? [renderMetricSection("Warnings", "Category", activeWarnings)] : []),
-        ...(daily.length > 0 ? [renderMetricSection("Activity", "Metric", toItems(infoMetrics))] : []),
+        ...(daily.length === 0
+          ? ["<p><em>No events recorded. This is not an uptime check.</em></p>"]
+          : []),
+        ...(activeErrors.length > 0
+          ? [renderMetricSection("Errors", "Category", activeErrors)]
+          : []),
+        ...(activeWarnings.length > 0
+          ? [renderMetricSection("Warnings", "Category", activeWarnings)]
+          : []),
+        ...(daily.length > 0
+          ? [renderMetricSection("Activity", "Metric", toItems(infoMetrics))]
+          : []),
       ];
       entries.push({
         id: `daily:${day}`,
@@ -135,14 +155,25 @@ export const renderStatusFeed = (params: {
   <id>${escapeXml(baseUrl + "/status.xml")}</id>
   <title>Letterchute status</title>
   <link rel="self" href="${escapeXml(baseUrl + "/status.xml")}" />
-  <updated>${entries[0]?.updated ?? rows.map((row) => row.updatedAt).sort().at(-1) ?? "2000-01-01T00:00:00.000Z"}</updated>
+  <updated>${
+    entries[0]?.updated ??
+    rows
+      .map((row) => row.updatedAt)
+      .toSorted()
+      .at(-1) ??
+    "2000-01-01T00:00:00.000Z"
+  }</updated>
   <author><name>Letterchute</name></author>
-${entries.map((entry) => `  <entry>
+${entries
+  .map(
+    (entry) => `  <entry>
     <id>${escapeXml(baseUrl + "/status.xml#" + entry.id)}</id>
     <title>${escapeXml(entry.title)}</title>
     <updated>${entry.updated}</updated>
     <content type="html">${escapeXml(entry.contentHtml)}</content>
-  </entry>`).join("\n")}
+  </entry>`,
+  )
+  .join("\n")}
 </feed>
 `;
 };

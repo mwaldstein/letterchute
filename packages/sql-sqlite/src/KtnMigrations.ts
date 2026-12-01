@@ -166,7 +166,10 @@ export const upgradeKtnSchema = (
 ) =>
   Effect.gen(function* () {
     for (const [index, batch] of ktnMigrations.slice(fromVersion, toVersion).entries()) {
-      for (const statement of batch.split(";").map((s) => s.trim()).filter(Boolean)) {
+      for (const statement of batch
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean)) {
         yield* sql.unsafe(statement);
       }
       yield* sql.unsafe(`PRAGMA user_version = ${fromVersion + index + 1}`);

@@ -1,4 +1,5 @@
 {
+  "$schema": "./node_modules/@effect/language-service/schema.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
@@ -8,6 +9,10 @@
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
@@ -15,6 +20,20 @@
     "verbatimModuleSyntax": true,
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "runEffectInsideEffect": "error",
+          "newPromise": "warning",
+          "globalDateInEffect": "warning",
+          "globalTimersInEffect": "warning",
+          "globalConsoleInEffect": "warning",
+          "processEnvInEffect": "warning",
+          "globalRandomInEffect": "warning"
+        }
+      }
+    ]
   }
 }

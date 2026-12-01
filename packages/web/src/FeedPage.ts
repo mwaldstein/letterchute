@@ -1,17 +1,9 @@
-import {
-  entryAlternateUrl,
-  feedAtomUrl,
-  feedEmailAddress,
-} from "@letterchute/core";
+import { entryAlternateUrl, feedAtomUrl, feedEmailAddress } from "@letterchute/core";
 import { Head, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { formatTimestamp, renderPageShell, safeHttpUrl } from "./Html.js";
-import {
-  LetterchuteConfigSchema,
-  FeedEntryWithEnclosuresSchema,
-  FeedSchema,
-} from "./Schemas.js";
+import { LetterchuteConfigSchema, FeedEntryWithEnclosuresSchema, FeedSchema } from "./Schemas.js";
 
 export const FeedPageProps = Schema.Struct({
   config: LetterchuteConfigSchema,
@@ -76,8 +68,7 @@ export const FeedPage = Html.component({
         $.evolve({
           settingsFetchTrackingPixels: !$.model.settingsFetchTrackingPixels,
         }),
-      UpdatedDeleteConfirmation: ({ value }) =>
-        $.evolve({ deleteConfirmation: value }),
+      UpdatedDeleteConfirmation: ({ value }) => $.evolve({ deleteConfirmation: value }),
       ClickedDismissFlash: () => $.evolve({ flashDismissed: true }),
     }),
   head: ({ props }) => [
@@ -102,9 +93,7 @@ export const FeedPage = Html.component({
     const feedPathId = encodeURIComponent(feed.feedId);
     const deleteMatches = model.deleteConfirmation === feed.title;
     const deleteMismatchMsg =
-      model.deleteConfirmation.length > 0 && !deleteMatches
-        ? "Title does not match exactly."
-        : "";
+      model.deleteConfirmation.length > 0 && !deleteMatches ? "Title does not match exactly." : "";
 
     const entriesContent =
       entries.length > 0
@@ -112,43 +101,54 @@ export const FeedPage = Html.component({
             ...entries.map((entry) => {
               const altUrl = entryAlternateUrl(feed, entry, config);
               const enclosureCount = entry.enclosures.length;
-              return h.li.key(entry.publicId).class("entry-item").children(
-                h.div.class("entry-main").children(
-                  h.a.class("entry-title").attr("href", altUrl).children(entry.title),
-                  h.div.class("entry-meta").children(
-                    entry.author ? h.span(`From ${entry.author}`) : null,
-                    h.time
-                      .attr("datetime", entry.createdAt)
-                      .children(formatTimestamp(entry.createdAt)),
-                    enclosureCount > 0
-                      ? h.span
-                          .class("badge")
-                          .children(
-                            `${String(enclosureCount)} ${enclosureCount === 1 ? "attachment" : "attachments"}`,
-                          )
-                      : null,
-                  ),
-                ),
-                h.div.class("copy-actions").children(
-                  h.a.class("btn btn-secondary").attr("href", altUrl).children("Read HTML"),
-                  entry.rawContent !== null
-                    ? h.a
-                        .class("btn btn-secondary")
-                        .attr("href", `${altUrl}?raw=1`)
-                        .children("Raw")
-                    : null,
-                ),
-              );
+              return h.li
+                .key(entry.publicId)
+                .class("entry-item")
+                .children(
+                  h.div
+                    .class("entry-main")
+                    .children(
+                      h.a.class("entry-title").attr("href", altUrl).children(entry.title),
+                      h.div
+                        .class("entry-meta")
+                        .children(
+                          entry.author ? h.span(`From ${entry.author}`) : null,
+                          h.time
+                            .attr("datetime", entry.createdAt)
+                            .children(formatTimestamp(entry.createdAt)),
+                          enclosureCount > 0
+                            ? h.span
+                                .class("badge")
+                                .children(
+                                  `${String(enclosureCount)} ${enclosureCount === 1 ? "attachment" : "attachments"}`,
+                                )
+                            : null,
+                        ),
+                    ),
+                  h.div
+                    .class("copy-actions")
+                    .children(
+                      h.a.class("btn btn-secondary").attr("href", altUrl).children("Read HTML"),
+                      entry.rawContent !== null
+                        ? h.a
+                            .class("btn btn-secondary")
+                            .attr("href", `${altUrl}?raw=1`)
+                            .children("Raw")
+                        : null,
+                    ),
+                );
             }),
           )
-        : h.div.class("empty-state").children(
-            h.p.children(h.strong("No newsletter issues yet.")),
-            h.p.children(
-              "Subscribe to a newsletter or send a test email to ",
-              h.code(emailAddress),
-              " and it will appear here and in your Atom feed within seconds.",
-            ),
-          );
+        : h.div
+            .class("empty-state")
+            .children(
+              h.p.children(h.strong("No newsletter issues yet.")),
+              h.p.children(
+                "Subscribe to a newsletter or send a test email to ",
+                h.code(emailAddress),
+                " and it will appear here and in your Atom feed within seconds.",
+              ),
+            );
 
     return renderPageShell(h, {
       config,
@@ -175,10 +175,12 @@ export const FeedPage = Html.component({
             .class("card")
             .attr("aria-labelledby", "inbox-heading")
             .children(
-              h.div.class("copy-card-label").children(
-                h.h2.id("inbox-heading").children("Newsletter Inbox Address"),
-                h.span.class("badge").children("Private"),
-              ),
+              h.div
+                .class("copy-card-label")
+                .children(
+                  h.h2.id("inbox-heading").children("Newsletter Inbox Address"),
+                  h.span.class("badge").children("Private"),
+                ),
               h.div.class("copy-row").children(
                 h.div.class("copy-value").attr("title", emailAddress).children(emailAddress),
                 h.div.class("copy-actions").children(
@@ -203,10 +205,12 @@ export const FeedPage = Html.component({
             .class("card")
             .attr("aria-labelledby", "atom-heading")
             .children(
-              h.div.class("copy-card-label").children(
-                h.h2.id("atom-heading").children("Atom Feed URL"),
-                h.span.class("badge").children("Atom 1.0 + WebSub"),
-              ),
+              h.div
+                .class("copy-card-label")
+                .children(
+                  h.h2.id("atom-heading").children("Atom Feed URL"),
+                  h.span.class("badge").children("Atom 1.0 + WebSub"),
+                ),
               h.div.class("copy-row").children(
                 h.div.class("copy-value").attr("title", atomUrl).children(atomUrl),
                 h.div.class("copy-actions").children(
@@ -249,92 +253,85 @@ export const FeedPage = Html.component({
           .attr("aria-labelledby", "settings-heading")
           .children(
             h.h2.id("settings-heading").class("section-title").children("Feed Settings"),
-            h.form
-              .attrs({ method: "post", action: `/feeds/${feedPathId}/settings` })
-              .children(
-                h.input.attrs({
-                  type: "hidden",
-                  name: "_settingsForm",
-                  value: "1",
-                }),
-                h.div.class("field-group").children(
-                  h.label.attr("for", "settings-title").children("Feed title"),
-                  h.input
-                    .id("settings-title")
-                    .attrs({
-                      name: "title",
-                      type: "text",
-                      required: "",
-                      maxlength: "200",
-                    })
-                    .value(model.settingsTitle)
-                    .on("input", ({ value }) =>
-                      FeedPageMessage.UpdatedSettingsTitle({ value }),
-                    ),
-                ),
-                h.div.class("field-group").children(
-                  h.label.attr("for", "settings-icon").children("Custom icon URL (optional)"),
-                  h.input
-                    .id("settings-icon")
-                    .attrs({
-                      name: "icon",
-                      type: "url",
-                      placeholder: "https://example.com/icon.png",
-                    })
-                    .value(model.settingsIcon)
-                    .on("input", ({ value }) =>
-                      FeedPageMessage.UpdatedSettingsIcon({ value }),
-                    ),
-                  h.p.class("field-hint").children(
+            h.form.attrs({ method: "post", action: `/feeds/${feedPathId}/settings` }).children(
+              h.input.attrs({
+                type: "hidden",
+                name: "_settingsForm",
+                value: "1",
+              }),
+              h.div.class("field-group").children(
+                h.label.attr("for", "settings-title").children("Feed title"),
+                h.input
+                  .id("settings-title")
+                  .attrs({
+                    name: "title",
+                    type: "text",
+                    required: "",
+                    maxlength: "200",
+                  })
+                  .value(model.settingsTitle)
+                  .on("input", ({ value }) => FeedPageMessage.UpdatedSettingsTitle({ value })),
+              ),
+              h.div.class("field-group").children(
+                h.label.attr("for", "settings-icon").children("Custom icon URL (optional)"),
+                h.input
+                  .id("settings-icon")
+                  .attrs({
+                    name: "icon",
+                    type: "url",
+                    placeholder: "https://example.com/icon.png",
+                  })
+                  .value(model.settingsIcon)
+                  .on("input", ({ value }) => FeedPageMessage.UpdatedSettingsIcon({ value })),
+                h.p
+                  .class("field-hint")
+                  .children(
                     "Leave blank to use an automatically inferred sender icon.",
                     feed.emailIcon && !feed.icon
                       ? [" Currently using inferred sender icon: ", h.code(feed.emailIcon), "."]
                       : null,
                   ),
+              ),
+              h.div.class("field-group").children(
+                h.label.attr("for", "settings-strip-wrapper").children(
+                  h.input
+                    .id("settings-strip-wrapper")
+                    .attrs({
+                      name: "stripWrapperFormatting",
+                      type: "checkbox",
+                      value: "true",
+                      ...(model.settingsStripWrapperFormatting ? { checked: "" } : {}),
+                    })
+                    .on("change", FeedPageMessage.ToggledStripWrapperFormatting()),
+                  " Strip email wrapper formatting",
                 ),
-                h.div.class("field-group").children(
-                  h.label.attr("for", "settings-strip-wrapper").children(
-                    h.input
-                      .id("settings-strip-wrapper")
-                      .attrs({
-                        name: "stripWrapperFormatting",
-                        type: "checkbox",
-                        value: "true",
-                        ...(model.settingsStripWrapperFormatting
-                          ? { checked: "" }
-                          : {}),
-                      })
-                      .on("change", FeedPageMessage.ToggledStripWrapperFormatting()),
-                    " Strip email wrapper formatting",
-                  ),
-                  h.p.class("field-hint").children(
+                h.p
+                  .class("field-hint")
+                  .children(
                     "Conservatively removes fixed-width email tables, MSO comments, and hidden preheaders while keeping the untouched original HTML.",
                   ),
+              ),
+              h.div.class("field-group").children(
+                h.label.attr("for", "settings-fetch-pixels").children(
+                  h.input
+                    .id("settings-fetch-pixels")
+                    .attrs({
+                      name: "fetchTrackingPixels",
+                      type: "checkbox",
+                      value: "true",
+                      ...(model.settingsFetchTrackingPixels ? { checked: "" } : {}),
+                    })
+                    .on("change", FeedPageMessage.ToggledFetchTrackingPixels()),
+                  " Fetch open-tracking pixels on the server",
                 ),
-                h.div.class("field-group").children(
-                  h.label.attr("for", "settings-fetch-pixels").children(
-                    h.input
-                      .id("settings-fetch-pixels")
-                      .attrs({
-                        name: "fetchTrackingPixels",
-                        type: "checkbox",
-                        value: "true",
-                        ...(model.settingsFetchTrackingPixels
-                          ? { checked: "" }
-                          : {}),
-                      })
-                      .on("change", FeedPageMessage.ToggledFetchTrackingPixels()),
-                    " Fetch open-tracking pixels on the server",
-                  ),
-                  h.p.class("field-hint").children(
+                h.p
+                  .class("field-hint")
+                  .children(
                     "When a newsletter arrives, Letterchute requests its open-tracking pixels so the publisher can register an open even if your reader blocks images. This helps prevent automatic unsubscribes for inactivity.",
                   ),
-                ),
-                h.button
-                  .class("btn btn-primary")
-                  .attr("type", "submit")
-                  .children("Save settings"),
               ),
+              h.button.class("btn btn-primary").attr("type", "submit").children("Save settings"),
+            ),
           ),
         h.section
           .class("card section danger-card")
@@ -353,11 +350,9 @@ export const FeedPage = Html.component({
               })
               .children(
                 h.div.class("field-group").children(
-                  h.label.attr("for", "delete-confirm").children(
-                    "Type ",
-                    h.code(feed.title),
-                    " to confirm",
-                  ),
+                  h.label
+                    .attr("for", "delete-confirm")
+                    .children("Type ", h.code(feed.title), " to confirm"),
                   h.div.class("inline-form").children(
                     h.input
                       .id("delete-confirm")

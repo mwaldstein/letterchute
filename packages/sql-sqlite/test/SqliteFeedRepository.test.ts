@@ -13,20 +13,14 @@ import {
   StorageError,
 } from "@letterchute/core";
 import { SqliteClient } from "@effect/sql-sqlite-node";
-import { Effect, Layer, Option } from "effect";
+import { DateTime, Duration, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  makeLocalFsEnclosureStorageLayer,
-  makeSqliteLayer,
-  runMigrations,
-} from "../src/index.js";
+import { makeLocalFsEnclosureStorageLayer, makeSqliteLayer, runMigrations } from "../src/index.js";
 
 import { upgradeKtnSchema } from "../src/KtnMigrations.js";
 
-const runWithSqlite = <A, E>(
-  effect: Effect.Effect<A, E, FeedRepository>,
-): Promise<A> =>
+const runWithSqlite = <A, E>(effect: Effect.Effect<A, E, FeedRepository>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(makeSqliteLayer(":memory:"))));
 
 describe("SqliteFeedRepository", () => {
@@ -54,12 +48,8 @@ describe("SqliteFeedRepository", () => {
         expect(Option.getOrThrow(byFeedId)).toEqual(created);
 
         // inboxId should not match getFeedByFeedId and vice versa
-        expect(Option.isNone(yield* repo.getFeedByFeedId("inbox87654321"))).toBe(
-          true,
-        );
-        expect(Option.isNone(yield* repo.getFeedByInboxId("feed12345678"))).toBe(
-          true,
-        );
+        expect(Option.isNone(yield* repo.getFeedByFeedId("inbox87654321"))).toBe(true);
+        expect(Option.isNone(yield* repo.getFeedByInboxId("feed12345678"))).toBe(true);
 
         const byInboxId = yield* repo.getFeedByInboxId("inbox87654321");
         expect(Option.getOrThrow(byInboxId)).toEqual(created);
@@ -74,13 +64,8 @@ describe("SqliteFeedRepository", () => {
         expect(updated.title).toBe("Weekly Digest");
         expect(updated.icon).toBe("https://example.com/icon.png");
 
-        yield* repo.updateFeedEmailIcon(
-          created.id,
-          "https://example.com/email.png",
-        );
-        const withEmailIcon = Option.getOrThrow(
-          yield* repo.getFeedByDbId(created.id),
-        );
+        yield* repo.updateFeedEmailIcon(created.id, "https://example.com/email.png");
+        const withEmailIcon = Option.getOrThrow(yield* repo.getFeedByDbId(created.id));
         expect(withEmailIcon.emailIcon).toBe("https://example.com/email.png");
 
         // Updating a non-existent feed fails with FeedNotFoundError
@@ -90,14 +75,10 @@ describe("SqliteFeedRepository", () => {
         expect(missingUpdate).toBeInstanceOf(FeedNotFoundError);
 
         yield* repo.deleteFeed("feed12345678");
-        expect(Option.isNone(yield* repo.getFeedByFeedId("feed12345678"))).toBe(
-          true,
-        );
+        expect(Option.isNone(yield* repo.getFeedByFeedId("feed12345678"))).toBe(true);
 
         // Deleting again fails with FeedNotFoundError
-        const missingDelete = yield* Effect.flip(
-          repo.deleteFeed("feed12345678"),
-        );
+        const missingDelete = yield* Effect.flip(repo.deleteFeed("feed12345678"));
         expect(missingDelete).toBeInstanceOf(FeedNotFoundError);
       }),
     );
@@ -162,9 +143,7 @@ describe("SqliteFeedRepository", () => {
         const fetched = yield* repo.getEntry(feed.id, "entry1");
         expect(Option.getOrThrow(fetched)).toEqual(e1);
 
-        expect(Option.isNone(yield* repo.getEntry(feed.id, "missing"))).toBe(
-          true,
-        );
+        expect(Option.isNone(yield* repo.getEntry(feed.id, "missing"))).toBe(true);
       }),
     );
   });
@@ -281,9 +260,7 @@ describe("SqliteFeedRepository", () => {
         // No orphans yet
         expect(yield* repo.findAndDeleteOrphanEnclosures()).toEqual([]);
 
-        const deletedCount = yield* repo.deleteExpiredEntries(
-          "2026-01-15T00:00:00.000Z",
-        );
+        const deletedCount = yield* repo.deleteExpiredEntries("2026-01-15T00:00:00.000Z");
         expect(deletedCount).toBe(1);
 
         const orphans = yield* repo.findAndDeleteOrphanEnclosures();
@@ -295,9 +272,7 @@ describe("SqliteFeedRepository", () => {
         // Fresh entry and its enclosure remain intact
         const remaining = yield* repo.listEntries(feed.id);
         expect(remaining).toHaveLength(1);
-        expect(remaining[0]?.enclosures.map((e) => e.publicId)).toEqual([
-          "keptEnc",
-        ]);
+        expect(remaining[0]?.enclosures.map((e) => e.publicId)).toEqual(["keptEnc"]);
       }),
     );
   });
@@ -335,9 +310,9 @@ describe("SqliteFeedRepository", () => {
             createdAt: "2020-01-01T00:00:00.000Z",
           });
 
-          const now = Date.now();
+          const now = yield* DateTime.now;
           const daysAgo = (d: number) =>
-            new Date(now - d * 24 * 60 * 60 * 1000).toISOString();
+            DateTime.formatIso(DateTime.subtractDuration(now, Duration.days(d)));
 
           for (const [feedDbId, prefix, ages] of [
             [f1.id, "f1", [90, 45, 5, 1]],
@@ -358,12 +333,8 @@ describe("SqliteFeedRepository", () => {
           }
 
           const report = yield* runRetentionOnce;
-          const f1Remaining = (yield* repo.listEntries(f1.id)).map(
-            (e) => e.publicId,
-          );
-          const f2Remaining = (yield* repo.listEntries(f2.id)).map(
-            (e) => e.publicId,
-          );
+          const f1Remaining = (yield* repo.listEntries(f1.id)).map((e) => e.publicId);
+          const f2Remaining = (yield* repo.listEntries(f2.id)).map((e) => e.publicId);
           return { report, f1Remaining, f2Remaining };
         }).pipe(Effect.provide(layer)),
       );
@@ -442,15 +413,10 @@ describe("SqliteFeedRepository", () => {
         );
         expect(otherCount).toBe(2);
 
-        const expired = yield* repo.deleteExpiredWebSubSubscriptions(
-          "2026-01-03T00:00:00.000Z",
-        );
+        const expired = yield* repo.deleteExpiredWebSubSubscriptions("2026-01-03T00:00:00.000Z");
         expect(expired).toBe(1);
 
-        yield* repo.deleteWebSubSubscription(
-          feed.id,
-          "https://sub2.example/hook",
-        );
+        yield* repo.deleteWebSubSubscription(feed.id, "https://sub2.example/hook");
         expect(yield* repo.listWebSubSubscriptions(feed.id)).toEqual([sub3]);
 
         yield* repo.deleteWebSubSubscriptionById(sub3.id);
@@ -579,12 +545,8 @@ describe("SqliteFeedRepository", () => {
           const sql = yield* SqlClient.SqlClient;
 
           // Legacy feed is reachable by both feedId and inboxId using the original KTN identifier
-          const byFeedId = Option.getOrThrow(
-            yield* repo.getFeedByFeedId("legacyfeed000000001"),
-          );
-          const byInboxId = Option.getOrThrow(
-            yield* repo.getFeedByInboxId("legacyfeed000000001"),
-          );
+          const byFeedId = Option.getOrThrow(yield* repo.getFeedByFeedId("legacyfeed000000001"));
+          const byInboxId = Option.getOrThrow(yield* repo.getFeedByInboxId("legacyfeed000000001"));
           expect(byFeedId).toEqual(byInboxId);
           expect(byFeedId.id).toBe(4);
           expect(byFeedId.title).toBe("Example Maritime News");
@@ -593,9 +555,7 @@ describe("SqliteFeedRepository", () => {
           expect(byFeedId.createdAt).toBe("2025-05-10T17:25:34.132Z");
 
           // Empty feed gets a valid ISO createdAt fallback
-          const emptyFeed = Option.getOrThrow(
-            yield* repo.getFeedByFeedId("emptyfeed00000000000"),
-          );
+          const emptyFeed = Option.getOrThrow(yield* repo.getFeedByFeedId("emptyfeed00000000000"));
           expect(emptyFeed.id).toBe(9);
           expect(Number.isNaN(Date.parse(emptyFeed.createdAt))).toBe(false);
 
@@ -605,29 +565,37 @@ describe("SqliteFeedRepository", () => {
             "entrynewer0000000002",
             "entryolder0000000001",
           ]);
-          expect(entries[0]?.enclosures).toEqual(version >= 5 ? [
-            {
-              id: 55,
-              publicId: "encpublicid000000001",
-              mimeType: "application/pdf",
-              length: 2048,
-              filename: "brief.pdf",
-            },
-          ] : []);
+          expect(entries[0]?.enclosures).toEqual(
+            version >= 5
+              ? [
+                  {
+                    id: 55,
+                    publicId: "encpublicid000000001",
+                    mimeType: "application/pdf",
+                    length: 2048,
+                    filename: "brief.pdf",
+                  },
+                ]
+              : [],
+          );
           expect(entries[1]?.author).toBe(version >= 6 ? "editor@maritime.example" : null);
           expect(entries[1]?.alternateFeedUrl).toBeNull();
 
           // WebSub subscriptions migrated
           const subs = yield* repo.listWebSubSubscriptions(4);
-          expect(subs).toEqual(version >= 4 ? [
-            {
-              id: 12,
-              feedDbId: 4,
-              createdAt: "2026-11-28T10:00:00.000Z",
-              callback: "https://reader.example/websub",
-              secret: "topsecret",
-            },
-          ] : []);
+          expect(subs).toEqual(
+            version >= 4
+              ? [
+                  {
+                    id: 12,
+                    feedDbId: 4,
+                    createdAt: "2026-11-28T10:00:00.000Z",
+                    callback: "https://reader.example/websub",
+                    secret: "topsecret",
+                  },
+                ]
+              : [],
+          );
 
           // KTN-only tables were dropped
           const legacyTables = yield* sql<{ readonly name: string }>`
@@ -659,9 +627,7 @@ describe("SqliteFeedRepository", () => {
             alternateFeedUrl: null,
             enclosures: [],
           });
-          const migratedFeed = Option.getOrThrow(
-            yield* repo.getFeedByFeedId(byFeedId.feedId),
-          );
+          const migratedFeed = Option.getOrThrow(yield* repo.getFeedByFeedId(byFeedId.feedId));
           const xml = renderAtomFeed({
             feed: migratedFeed,
             entries: yield* repo.listEntries(byFeedId.id),
@@ -679,9 +645,9 @@ describe("SqliteFeedRepository", () => {
           expect(yield* repo.listEntries(4)).toEqual([]);
           expect(yield* repo.listWebSubSubscriptions(4)).toEqual([]);
           const orphans = yield* repo.findAndDeleteOrphanEnclosures();
-          expect(orphans.map((o) => o.publicId)).toEqual(version >= 5 ? [
-            "encpublicid000000001",
-          ] : []);
+          expect(orphans.map((o) => o.publicId)).toEqual(
+            version >= 5 ? ["encpublicid000000001"] : [],
+          );
         }).pipe(Effect.provide(makeSqliteLayer(dbPath))),
       );
     } finally {
@@ -708,9 +674,7 @@ describe("SqliteFeedRepository", () => {
           expect(result._tag).toBe("Failure");
           const [version] = yield* sql`PRAGMA user_version`;
           expect(version?.user_version).toBe(futureSchema ? 10 : 7);
-          expect(yield* sql`SELECT externalId FROM feeds`).toEqual([
-            { externalId: "legacy" },
-          ]);
+          expect(yield* sql`SELECT externalId FROM feeds`).toEqual([{ externalId: "legacy" }]);
           const [foreignKeys] = yield* sql`PRAGMA foreign_keys`;
           expect(foreignKeys?.foreign_keys).toBe(1);
         }).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" }))),
@@ -744,9 +708,7 @@ describe("LocalFsEnclosureStorage", () => {
         const storage = yield* EnclosureStorage;
         const payload = new Uint8Array([1, 2, 3, 4, 5]);
 
-        expect(Option.isNone(yield* storage.get("pub123", "file.bin"))).toBe(
-          true,
-        );
+        expect(Option.isNone(yield* storage.get("pub123", "file.bin"))).toBe(true);
 
         yield* storage.put("pub123", "file.bin", payload);
 
@@ -760,9 +722,7 @@ describe("LocalFsEnclosureStorage", () => {
         expect(Array.from(onDisk)).toEqual([1, 2, 3, 4, 5]);
 
         yield* storage.remove("pub123");
-        expect(Option.isNone(yield* storage.get("pub123", "file.bin"))).toBe(
-          true,
-        );
+        expect(Option.isNone(yield* storage.get("pub123", "file.bin"))).toBe(true);
 
         // Removing a missing bucket succeeds idempotently
         yield* storage.remove("pub123");
@@ -779,25 +739,13 @@ describe("LocalFsEnclosureStorage", () => {
         const storage = yield* EnclosureStorage;
         const data = new Uint8Array([9]);
 
-        const badSegments = [
-          "../escape",
-          "a/b",
-          "a\\b",
-          "..",
-          ".",
-          "bad\0name",
-          "",
-        ];
+        const badSegments = ["../escape", "a/b", "a\\b", "..", ".", "bad\0name", ""];
 
         for (const bad of badSegments) {
-          const putPublicIdErr = yield* Effect.flip(
-            storage.put(bad, "ok.txt", data),
-          );
+          const putPublicIdErr = yield* Effect.flip(storage.put(bad, "ok.txt", data));
           expect(putPublicIdErr).toBeInstanceOf(StorageError);
 
-          const putFilenameErr = yield* Effect.flip(
-            storage.put("okid", bad, data),
-          );
+          const putFilenameErr = yield* Effect.flip(storage.put("okid", bad, data));
           expect(putFilenameErr).toBeInstanceOf(StorageError);
 
           const getErr = yield* Effect.flip(storage.get(bad, "ok.txt"));

@@ -9,9 +9,7 @@ export class EntryNotFoundError extends Data.TaggedError("EntryNotFoundError")<{
   readonly entryId: string;
 }> {}
 
-export class EnclosureNotFoundError extends Data.TaggedError(
-  "EnclosureNotFoundError",
-)<{
+export class EnclosureNotFoundError extends Data.TaggedError("EnclosureNotFoundError")<{
   readonly publicId: string;
   readonly filename: string;
 }> {}

@@ -30,10 +30,7 @@ export const renderAtomFeed = (params: {
   const icon = feed.icon ?? feed.emailIcon;
   const updated = entries[0]?.createdAt ?? feed.createdAt ?? "2000-01-01T00:00:00.000Z";
 
-  const iconTag =
-    icon !== null && icon.trim() !== ""
-      ? `\n  <icon>${escapeXml(icon)}</icon>`
-      : "";
+  const iconTag = icon !== null && icon.trim() !== "" ? `\n  <icon>${escapeXml(icon)}</icon>` : "";
 
   const entriesXml = entries
     .map((entry) => {

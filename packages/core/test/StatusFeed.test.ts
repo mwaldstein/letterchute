@@ -28,6 +28,18 @@ describe("StatusFeed", () => {
       { day: "2026-11-29", metric: "starts", count: 1, updatedAt: "2026-11-29T19:00:00.000Z" },
       { day: "2026-11-29", metric: "rejected", count: 3, updatedAt: "2026-11-29T20:00:00.000Z" },
       { day: "2026-11-29", metric: "deferred", count: 1, updatedAt: "2026-11-29T21:00:00.000Z" },
+      {
+        day: "2026-11-29",
+        metric: "tlsClientIncompatible",
+        count: 12,
+        updatedAt: "2026-11-29T21:30:00.000Z",
+      },
+      {
+        day: "2026-11-29",
+        metric: "smtpThrottled",
+        count: 4,
+        updatedAt: "2026-11-29T21:31:00.000Z",
+      },
     ];
 
     const xml = renderStatusFeed({
@@ -39,6 +51,8 @@ describe("StatusFeed", () => {
 
     expect(xml).toContain('<content type="html">');
     expect(xml).not.toContain('<content type="text">');
+    expect(xml).not.toContain("incident:2026-11-29:tlsClientIncompatible");
+    expect(xml).not.toContain("incident:2026-11-29:smtpThrottled");
 
     const html = extractEntryContent(xml, "daily:2026-11-29");
     expect(html).toContain("<p><strong>Errors:</strong> 0 · <strong>Warnings:</strong> 0</p>");
@@ -51,6 +65,10 @@ describe("StatusFeed", () => {
     expect(html).toContain(">Permanent SMTP rejection responses (5xx)</td>");
     expect(html).toContain("><strong>3</strong></td>");
     expect(html).toContain(">Temporary SMTP failure responses (4xx)</td>");
+    expect(html).toContain(">Incompatible SMTP TLS client handshakes</td>");
+    expect(html).toContain("><strong>12</strong></td>");
+    expect(html).toContain(">Temporarily throttled SMTP connections</td>");
+    expect(html).toContain("><strong>4</strong></td>");
     expect(html).toContain(">Service starts</td>");
     expect(html).toContain(">SMTP messages ingested</td>");
     expect(html).toContain(">0</td>");
@@ -59,9 +77,19 @@ describe("StatusFeed", () => {
   it("renders non-zero error and warning breakdowns before activity and formats large counts", () => {
     const rows: StatusRow[] = [
       { day: "2026-11-29", metric: "messages", count: 1234, updatedAt: "2026-11-29T22:00:00.000Z" },
-      { day: "2026-11-29", metric: "smtpDelivery", count: 2, updatedAt: "2026-11-29T22:00:00.000Z" },
+      {
+        day: "2026-11-29",
+        metric: "smtpDelivery",
+        count: 2,
+        updatedAt: "2026-11-29T22:00:00.000Z",
+      },
       { day: "2026-11-29", metric: "http", count: 1, updatedAt: "2026-11-29T22:30:00.000Z" },
-      { day: "2026-11-29", metric: "tlsHandshake", count: 4, updatedAt: "2026-11-29T23:00:00.000Z" },
+      {
+        day: "2026-11-29",
+        metric: "tlsHandshake",
+        count: 4,
+        updatedAt: "2026-11-29T23:00:00.000Z",
+      },
     ];
 
     const xml = renderStatusFeed({
@@ -110,8 +138,18 @@ describe("StatusFeed", () => {
 
   it("renders incident entries as HTML paragraphs with singular and plural counts", () => {
     const rows: StatusRow[] = [
-      { day: "2026-11-30", metric: "tlsHandshake", count: 1, updatedAt: "2026-11-30T01:00:00.000Z" },
-      { day: "2026-11-30", metric: "tlsCertificate", count: 2, updatedAt: "2026-11-30T01:30:00.000Z" },
+      {
+        day: "2026-11-30",
+        metric: "tlsHandshake",
+        count: 1,
+        updatedAt: "2026-11-30T01:00:00.000Z",
+      },
+      {
+        day: "2026-11-30",
+        metric: "tlsCertificate",
+        count: 2,
+        updatedAt: "2026-11-30T01:30:00.000Z",
+      },
     ];
 
     const xml = renderStatusFeed({

@@ -69,10 +69,7 @@ const rowToFeed = (row: FeedRow): Feed => ({
   inboxId: String(row.inboxId),
   title: String(row.title),
   icon: row.icon === null || row.icon === undefined ? null : String(row.icon),
-  emailIcon:
-    row.emailIcon === null || row.emailIcon === undefined
-      ? null
-      : String(row.emailIcon),
+  emailIcon: row.emailIcon === null || row.emailIcon === undefined ? null : String(row.emailIcon),
   stripWrapperFormatting: Number(row.stripWrapperFormatting ?? 1) !== 0,
   fetchTrackingPixels: Number(row.fetchTrackingPixels ?? 1) !== 0,
   createdAt: String(row.createdAt),
@@ -84,14 +81,11 @@ const rowToFeedEntry = (row: FeedEntryRow): FeedEntry => ({
   ...(row.legacyAtomId === null ? {} : { legacyAtomId: row.legacyAtomId }),
   feedDbId: Number(row.feedDbId),
   createdAt: String(row.createdAt),
-  author:
-    row.author === null || row.author === undefined ? null : String(row.author),
+  author: row.author === null || row.author === undefined ? null : String(row.author),
   title: String(row.title),
   content: String(row.content),
   rawContent:
-    row.rawContent === null || row.rawContent === undefined
-      ? null
-      : String(row.rawContent),
+    row.rawContent === null || row.rawContent === undefined ? null : String(row.rawContent),
   alternateFeedUrl:
     row.alternateFeedUrl === null || row.alternateFeedUrl === undefined
       ? null
@@ -106,23 +100,18 @@ const rowToEnclosure = (row: EnclosureRow): Enclosure => ({
   filename: String(row.filename),
 });
 
-const rowToWebSubSubscription = (
-  row: WebSubSubscriptionRow,
-): WebSubSubscription => ({
+const rowToWebSubSubscription = (row: WebSubSubscriptionRow): WebSubSubscription => ({
   id: Number(row.id),
   feedDbId: Number(row.feedDbId),
   createdAt: String(row.createdAt),
   callback: String(row.callback),
-  secret:
-    row.secret === null || row.secret === undefined ? null : String(row.secret),
+  secret: row.secret === null || row.secret === undefined ? null : String(row.secret),
 });
 
 const mapSqlError =
   (operation: string) =>
   (cause: unknown): StorageError =>
-    cause instanceof StorageError
-      ? cause
-      : new StorageError({ operation, cause });
+    cause instanceof StorageError ? cause : new StorageError({ operation, cause });
 
 export const SqliteFeedRepositoryLive: Layer.Layer<
   FeedRepository,
@@ -140,67 +129,61 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
     ) => {
       if (entries.length === 0) return Effect.succeed([]);
 
-      return sql.withTransaction(
-        Effect.gen(function* () {
-          const enclosures = yield* Effect.forEach(enclosureInputs, (enc) =>
-            Effect.gen(function* () {
-              const [row] = yield* sql<EnclosureRow>`
+      return sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const enclosures = yield* Effect.forEach(enclosureInputs, (enc) =>
+              Effect.gen(function* () {
+                const [row] = yield* sql<EnclosureRow>`
                 INSERT INTO feedEntryEnclosures (publicId, mimeType, length, filename)
                 VALUES (${enc.publicId}, ${enc.mimeType}, ${enc.length}, ${enc.filename})
                 RETURNING id, publicId, mimeType, length, filename
               `;
-              if (!row) {
-                return yield* Effect.fail(new StorageError({
-                  operation: "createEntriesWithSharedEnclosures",
-                  cause: new Error("INSERT INTO feedEntryEnclosures returned no rows"),
-                }));
-              }
-              return rowToEnclosure(row);
-            }),
-          );
+                if (!row) {
+                  return yield* new StorageError({
+                    operation: "createEntriesWithSharedEnclosures",
+                    cause: new Error("INSERT INTO feedEntryEnclosures returned no rows"),
+                  });
+                }
+                return rowToEnclosure(row);
+              }),
+            );
 
-          return yield* Effect.forEach(entries, (params) =>
-            Effect.gen(function* () {
-              const [row] = yield* sql<FeedEntryRow>`
+            return yield* Effect.forEach(entries, (params) =>
+              Effect.gen(function* () {
+                const [row] = yield* sql<FeedEntryRow>`
                 INSERT INTO feedEntries (publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl)
                 VALUES (${params.publicId}, ${params.feedDbId}, ${params.createdAt}, ${params.author}, ${params.title}, ${params.content}, ${params.rawContent ?? null}, ${params.alternateFeedUrl})
                 RETURNING id, publicId, feedDbId, createdAt, author, title, content, rawContent, alternateFeedUrl, legacyAtomId
               `;
-              if (!row) {
-                return yield* Effect.fail(new StorageError({
-                  operation: "createEntriesWithSharedEnclosures",
-                  cause: new Error("INSERT INTO feedEntries returned no rows"),
-                }));
-              }
-              const entry = rowToFeedEntry(row);
-              for (const enclosure of enclosures) {
-                yield* sql`
+                if (!row) {
+                  return yield* new StorageError({
+                    operation: "createEntriesWithSharedEnclosures",
+                    cause: new Error("INSERT INTO feedEntries returned no rows"),
+                  });
+                }
+                const entry = rowToFeedEntry(row);
+                for (const enclosure of enclosures) {
+                  yield* sql`
                   INSERT INTO feedEntryEnclosureLinks (feedEntryId, enclosureId)
                   VALUES (${entry.id}, ${enclosure.id})
                 `;
-              }
-              return { ...entry, enclosures };
-            }),
-          );
-        }),
-      ).pipe(Effect.mapError(mapSqlError("createEntriesWithSharedEnclosures")));
+                }
+                return { ...entry, enclosures };
+              }),
+            );
+          }),
+        )
+        .pipe(Effect.mapError(mapSqlError("createEntriesWithSharedEnclosures")));
     };
 
     const repo: FeedRepositoryShape = {
       createFeed: (params) =>
         Effect.gen(function* () {
           const stripWrapper =
-            params.stripWrapperFormatting === undefined
-              ? 1
-              : params.stripWrapperFormatting
-                ? 1
-                : 0;
+            params.stripWrapperFormatting === undefined ? 1 : params.stripWrapperFormatting ? 1 : 0;
           const fetchPixels =
-            params.fetchTrackingPixels === undefined
-              ? 1
-              : params.fetchTrackingPixels
-                ? 1
-                : 0;
+            params.fetchTrackingPixels === undefined ? 1 : params.fetchTrackingPixels ? 1 : 0;
           const rows = yield* sql<FeedRow>`
             INSERT INTO feeds (feedId, inboxId, title, icon, emailIcon, stripWrapperFormatting, fetchTrackingPixels, createdAt)
             VALUES (${params.feedId}, ${params.inboxId}, ${params.title}, ${null}, ${null}, ${stripWrapper}, ${fetchPixels}, ${params.createdAt})
@@ -208,12 +191,10 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           `;
           const row = rows[0];
           if (!row) {
-            return yield* Effect.fail(
-              new StorageError({
-                operation: "createFeed",
-                cause: new Error("INSERT INTO feeds returned no rows"),
-              }),
-            );
+            return yield* new StorageError({
+              operation: "createFeed",
+              cause: new Error("INSERT INTO feeds returned no rows"),
+            });
           }
           return rowToFeed(row);
         }).pipe(Effect.mapError(mapSqlError("createFeed"))),
@@ -253,17 +234,9 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
       updateFeed: (feedId, patch) => {
         const stripVal =
-          patch.stripWrapperFormatting === undefined
-            ? null
-            : patch.stripWrapperFormatting
-              ? 1
-              : 0;
+          patch.stripWrapperFormatting === undefined ? null : patch.stripWrapperFormatting ? 1 : 0;
         const pixelVal =
-          patch.fetchTrackingPixels === undefined
-            ? null
-            : patch.fetchTrackingPixels
-              ? 1
-              : 0;
+          patch.fetchTrackingPixels === undefined ? null : patch.fetchTrackingPixels ? 1 : 0;
         return sql<FeedRow>`
           UPDATE feeds
           SET title = ${patch.title},
@@ -289,10 +262,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           UPDATE feeds
           SET emailIcon = ${emailIcon}
           WHERE id = ${feedDbId}
-        `.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError("updateFeedEmailIcon")),
-        ),
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError("updateFeedEmailIcon"))),
 
       deleteFeed: (feedId) =>
         sql<{ readonly id: number }>`
@@ -406,8 +376,7 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
 
               for (let i = 0; i < rows.length; i++) {
                 const row = rows[i]!;
-                const entrySize =
-                  String(row.title).length + String(row.content).length;
+                const entrySize = String(row.title).length + String(row.content).length;
                 if (i === 0) {
                   totalBytes += entrySize;
                   continue;
@@ -510,14 +479,10 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
           `;
           const row = rows[0];
           if (!row) {
-            return yield* Effect.fail(
-              new StorageError({
-                operation: "upsertWebSubSubscription",
-                cause: new Error(
-                  "INSERT INTO feedWebSubSubscriptions returned no rows",
-                ),
-              }),
-            );
+            return yield* new StorageError({
+              operation: "upsertWebSubSubscription",
+              cause: new Error("INSERT INTO feedWebSubSubscriptions returned no rows"),
+            });
           }
           return rowToWebSubSubscription(row);
         }).pipe(Effect.mapError(mapSqlError("upsertWebSubSubscription"))),
@@ -526,19 +491,13 @@ export const SqliteFeedRepositoryLive: Layer.Layer<
         sql`
           DELETE FROM feedWebSubSubscriptions
           WHERE feedDbId = ${feedDbId} AND callback = ${callback}
-        `.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError("deleteWebSubSubscription")),
-        ),
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError("deleteWebSubSubscription"))),
 
       deleteWebSubSubscriptionById: (id) =>
         sql`
           DELETE FROM feedWebSubSubscriptions
           WHERE id = ${id}
-        `.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError("deleteWebSubSubscriptionById")),
-        ),
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError("deleteWebSubSubscriptionById"))),
 
       listWebSubSubscriptions: (feedDbId) =>
         sql<WebSubSubscriptionRow>`
@@ -581,7 +540,4 @@ export const makeSqliteLayer = (
 ): Layer.Layer<
   FeedRepository | SqlClient.SqlClient | SqliteClient.SqliteClient,
   StorageError | SqlError.SqlError
-> =>
-  SqliteFeedRepositoryLive.pipe(
-    Layer.provideMerge(SqliteClient.layer({ filename })),
-  );
+> => SqliteFeedRepositoryLive.pipe(Layer.provideMerge(SqliteClient.layer({ filename })));

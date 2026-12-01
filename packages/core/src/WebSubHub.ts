@@ -2,7 +2,7 @@ import { recordStatus } from "./StatusFeed.js";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
-import { Context, Effect, Layer, Schedule } from "effect";
+import { Context, DateTime, Effect, Layer, Schedule } from "effect";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { renderAtomFeed } from "./AtomRenderer.js";
 import {
@@ -97,15 +97,14 @@ export const WebSubHubLive: Layer.Layer<
       callback: string,
     ): Effect.Effect<URL, ValidationError | WebSubError> =>
       Effect.gen(function* () {
-        let parsed: URL;
-        try {
-          parsed = new URL(callback);
-        } catch {
-          return yield* new ValidationError({
-            field: "hub.callback",
-            message: "Invalid callback URL",
-          });
-        }
+        const parsed = yield* Effect.try({
+          try: () => new URL(callback),
+          catch: () =>
+            new ValidationError({
+              field: "hub.callback",
+              message: "Invalid callback URL",
+            }),
+        });
         if (parsed.href !== callback) {
           return yield* new ValidationError({
             field: "hub.callback",
@@ -121,9 +120,7 @@ export const WebSubHubLive: Layer.Layer<
 
         const rawHost = parsed.hostname.toLowerCase();
         const host =
-          rawHost.startsWith("[") && rawHost.endsWith("]")
-            ? rawHost.slice(1, -1)
-            : rawHost;
+          rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
         if (
           host === config.hostname.toLowerCase() ||
           host === "localhost" ||
@@ -212,7 +209,7 @@ export const WebSubHubLive: Layer.Layer<
             feedDbId: params.feed.id,
             callback: params.callback,
             secret: params.secret ?? null,
-            createdAt: new Date().toISOString(),
+            createdAt: DateTime.formatIso(yield* DateTime.now),
           });
         } else {
           yield* repo.deleteWebSubSubscription(params.feed.id, params.callback);
@@ -237,10 +234,7 @@ export const WebSubHubLive: Layer.Layer<
           (sub) =>
             Effect.gen(function* () {
               let req = HttpClientRequest.post(sub.callback).pipe(
-                HttpClientRequest.setHeader(
-                  "content-type",
-                  "application/atom+xml; charset=utf-8",
-                ),
+                HttpClientRequest.setHeader("content-type", "application/atom+xml; charset=utf-8"),
                 HttpClientRequest.setHeader("link", linkHeader),
                 HttpClientRequest.setBody(
                   HttpBody.text(body, "application/atom+xml; charset=utf-8"),

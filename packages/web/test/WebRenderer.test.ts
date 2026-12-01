@@ -10,14 +10,10 @@ import {
   escapeHtml,
   FeedPage,
   HomePage,
-  renderErrorPage,
   renderErrorPageEffect,
   renderFaviconSvg,
-  renderFeedPage,
   renderFeedPageEffect,
-  renderHomePage,
   renderHomePageEffect,
-  renderNotFoundPage,
   renderNotFoundPageEffect,
 } from "../src/index.js";
 
@@ -95,10 +91,6 @@ describe("@letterchute/web (@effect/ui SSR & components)", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).not.toContain("<img src=x onerror=alert(1)>");
-
-    // Also verify sync convenience wrapper
-    const syncHtml = renderHomePage({ config });
-    expect(syncHtml.startsWith("<!doctype html>")).toBe(true);
   });
 
   it("renders FeedPage via @effect/ui HtmlServer with separate inbox address, Atom URL, entries, settings, and delete form", async () => {
@@ -123,14 +115,15 @@ describe("@letterchute/web (@effect/ui SSR & components)", () => {
     expect(html).toContain('action="/feeds/feedabcd12345678/delete"');
     expect(html).toContain('src="https://example.com/icon.png"');
 
-    // Sync wrapper check
-    const syncHtml = renderFeedPage({
-      config,
-      feed: sampleFeed,
-      entries: [],
-    });
-    expect(syncHtml).toContain("No newsletter issues yet.");
-    expect(syncHtml).toContain("inboxxyz87654321@news.example.com");
+    const emptyHtml = await Effect.runPromise(
+      renderFeedPageEffect({
+        config,
+        feed: sampleFeed,
+        entries: [],
+      }),
+    );
+    expect(emptyHtml).toContain("No newsletter issues yet.");
+    expect(emptyHtml).toContain("inboxxyz87654321@news.example.com");
   });
 
   it("escapes XSS payloads in feed title, entry title, author, and rejects unsafe icon URLs", async () => {
@@ -167,7 +160,6 @@ describe("@letterchute/web (@effect/ui SSR & components)", () => {
     expect(notFound.startsWith("<!doctype html>")).toBe(true);
     expect(notFound).toContain("404");
     expect(notFound).toContain("Page not found");
-    expect(renderNotFoundPage({ config })).toContain("404");
 
     const errorHtml = await Effect.runPromise(
       renderErrorPageEffect({
@@ -178,7 +170,8 @@ describe("@letterchute/web (@effect/ui SSR & components)", () => {
     expect(errorHtml.startsWith("<!doctype html>")).toBe(true);
     expect(errorHtml).not.toContain('<script>alert("boom")</script>');
     expect(errorHtml).toContain('&lt;script&gt;alert("boom")&lt;/script&gt;');
-    expect(renderErrorPage({ config })).toContain("Something went wrong");
+    const defaultErrorHtml = await Effect.runPromise(renderErrorPageEffect({ config }));
+    expect(defaultErrorHtml).toContain("Something went wrong");
   });
 
   it("drives FeedPage interactive state transitions with @effect/ui Scene (copy feedback & delete confirmation)", () => {

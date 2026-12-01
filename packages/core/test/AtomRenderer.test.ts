@@ -26,9 +26,7 @@ const makeFeed = (overrides?: Partial<Feed>): Feed => ({
   ...overrides,
 });
 
-const makeEntry = (
-  overrides?: Partial<FeedEntryWithEnclosures>,
-): FeedEntryWithEnclosures => ({
+const makeEntry = (overrides?: Partial<FeedEntryWithEnclosures>): FeedEntryWithEnclosures => ({
   id: 10,
   publicId: "entryabcdef123456",
   feedDbId: 1,
@@ -79,9 +77,7 @@ describe("AtomRenderer", () => {
         '<link rel="hub" href="https://feeds.example.com/feeds/feed12345678/websub" />',
       );
       // Custom icon overrides emailIcon
-      expect(xml).toContain(
-        "<icon>https://cdn.example.com/custom-icon.png</icon>",
-      );
+      expect(xml).toContain("<icon>https://cdn.example.com/custom-icon.png</icon>");
       expect(xml).not.toContain("https://newsletter.example.org/favicon.ico");
       expect(xml).toContain("<updated>2026-02-01T12:30:00.000Z</updated>");
       expect(xml).toContain("<title>Weekly Tech Digest</title>");
@@ -152,9 +148,7 @@ describe("AtomRenderer", () => {
       expect(xml).toContain(
         "<title>News &amp; &quot;Views&quot; &lt;Daily&gt; &apos;Edition&apos;</title>",
       );
-      expect(xml).toContain(
-        "<icon>https://cdn.example.com/icon.png?a=1&amp;b=2</icon>",
-      );
+      expect(xml).toContain("<icon>https://cdn.example.com/icon.png?a=1&amp;b=2</icon>");
       expect(xml).toContain(
         "<name>Alice &amp; &quot;Bob&quot; &lt;team@example.com&gt; &apos;Ops&apos;</name>",
       );
@@ -169,7 +163,7 @@ describe("AtomRenderer", () => {
       );
     });
 
-    it("renders enclosures as <link rel=\"enclosure\" ... />", () => {
+    it('renders enclosures as <link rel="enclosure" ... />', () => {
       const entry = makeEntry({
         enclosures: [
           {
@@ -215,9 +209,7 @@ describe("AtomRenderer", () => {
       });
 
       expect(withAlt).toContain("Heads up: this newsletter already publishes a native feed at");
-      expect(withAlt).toContain(
-        "https://news.example.com/feed.xml?format=atom&amp;amp;v=1",
-      );
+      expect(withAlt).toContain("https://news.example.com/feed.xml?format=atom&amp;amp;v=1");
       expect(withAlt).toContain("Letterchute feed settings");
 
       const withoutAlt = renderAtomFeed({

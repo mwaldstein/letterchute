@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, DateTime, Effect, Layer, Option } from "effect";
 import { HttpClient } from "effect/http";
 import { DOMParser } from "linkedom";
 import PostalMime from "postal-mime";
@@ -9,11 +9,7 @@ import {
   type Feed,
   type FeedEntryWithEnclosures,
 } from "./Domain.js";
-import {
-  EmailParseError,
-  EmailRejectedError,
-  type StorageError,
-} from "./Errors.js";
+import { EmailParseError, EmailRejectedError, type StorageError } from "./Errors.js";
 import {
   extractTrackingPixelUrls,
   fetchTrackingPixels,
@@ -44,28 +40,22 @@ export interface IngestRawEmailInput {
 }
 
 export interface EmailIngestorShape {
-  readonly validateSender: (
-    fromAddress: string,
-  ) => Effect.Effect<void, EmailRejectedError>;
+  readonly validateSender: (fromAddress: string) => Effect.Effect<void, EmailRejectedError>;
   readonly resolveRecipient: (
     toAddress: string,
   ) => Effect.Effect<Feed, EmailRejectedError | StorageError>;
   readonly ingestRawEmail: (
     input: IngestRawEmailInput,
-  ) => Effect.Effect<
-    ReadonlyArray<IngestedEntryResult>,
-    EmailParseError | StorageError
-  >;
+  ) => Effect.Effect<ReadonlyArray<IngestedEntryResult>, EmailParseError | StorageError>;
 }
 
-export class EmailIngestor extends Context.Service<
-  EmailIngestor,
-  EmailIngestorShape
->()("@letterchute/core/EmailIngestor") {}
+export class EmailIngestor extends Context.Service<EmailIngestor, EmailIngestorShape>()(
+  "@letterchute/core/EmailIngestor",
+) {}
 
-const extractAlternateFeedUrl = (
-  document: { querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null },
-): string | null => {
+const extractAlternateFeedUrl = (document: {
+  querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null;
+}): string | null => {
   const link = document.querySelector(
     'link[rel="alternate"][type="application/atom+xml"], link[rel="alternate"][type="application/rss+xml"]',
   );
@@ -85,11 +75,7 @@ const extractAlternateFeedUrl = (
 export const EmailIngestorLive: Layer.Layer<
   EmailIngestor,
   never,
-  | LetterchuteConfigService
-  | FeedRepository
-  | EnclosureStorage
-  | WebSubHub
-  | HttpClient.HttpClient
+  LetterchuteConfigService | FeedRepository | EnclosureStorage | WebSubHub | HttpClient.HttpClient
 > = Layer.effect(
   EmailIngestor,
   Effect.gen(function* () {
@@ -99,15 +85,12 @@ export const EmailIngestorLive: Layer.Layer<
     const webSub = yield* WebSubHub;
     const httpClient = yield* HttpClient.HttpClient;
 
-    const validateSender = (
-      fromAddress: string,
-    ): Effect.Effect<void, EmailRejectedError> =>
+    const validateSender = (fromAddress: string): Effect.Effect<void, EmailRejectedError> =>
       Effect.gen(function* () {
         const lower = fromAddress.trim().toLowerCase();
         const valid =
           EMAIL_REGEX.test(lower) ||
-          (config.environment === "development" &&
-            DEV_LOCALHOST_EMAIL_REGEX.test(lower));
+          (config.environment === "development" && DEV_LOCALHOST_EMAIL_REGEX.test(lower));
         if (!valid) {
           return yield* new EmailRejectedError({
             reason: "Invalid sender email address",
@@ -115,9 +98,7 @@ export const EmailIngestorLive: Layer.Layer<
           });
         }
         if (
-          config.blockedSenderDomains.some((domain) =>
-            lower.endsWith(`@${domain.toLowerCase()}`),
-          )
+          config.blockedSenderDomains.some((domain) => lower.endsWith(`@${domain.toLowerCase()}`))
         ) {
           return yield* new EmailRejectedError({
             reason: "Sender domain is blocked to prevent feed loops",
@@ -133,8 +114,7 @@ export const EmailIngestorLive: Layer.Layer<
         const trimmed = toAddress.trim();
         const valid =
           EMAIL_REGEX.test(trimmed) ||
-          (config.environment === "development" &&
-            DEV_LOCALHOST_EMAIL_REGEX.test(trimmed));
+          (config.environment === "development" && DEV_LOCALHOST_EMAIL_REGEX.test(trimmed));
         if (!valid) {
           return yield* new EmailRejectedError({
             reason: "Invalid recipient email address",
@@ -163,10 +143,7 @@ export const EmailIngestorLive: Layer.Layer<
 
     const ingestRawEmail = (
       input: IngestRawEmailInput,
-    ): Effect.Effect<
-      ReadonlyArray<IngestedEntryResult>,
-      EmailParseError | StorageError
-    > =>
+    ): Effect.Effect<ReadonlyArray<IngestedEntryResult>, EmailParseError | StorageError> =>
       Effect.gen(function* () {
         const recipients = Array.from(
           new Map(input.recipients.map((feed) => [feed.id, feed])).values(),
@@ -234,13 +211,9 @@ export const EmailIngestorLive: Layer.Layer<
           }
         }
 
-        const rawContent = htmlEl
-          ? `<!doctype html>\n${htmlEl.outerHTML}`
-          : wrappedHtml;
+        const rawContent = htmlEl ? `<!doctype html>\n${htmlEl.outerHTML}` : wrappedHtml;
 
-        const needsCleanHtml = recipients.some(
-          (feed) => feed.stripWrapperFormatting,
-        );
+        const needsCleanHtml = recipients.some((feed) => feed.stripWrapperFormatting);
         const cleanedContent = needsCleanHtml
           ? stripEmailWrapperFormatting(rawContent)
           : rawContent;
@@ -248,9 +221,7 @@ export const EmailIngestorLive: Layer.Layer<
         // Letterchute intentionally makes server-side open-tracking requests on
         // receipt. This helps keep subscriptions active when readers load no pixels
         // and publishers unsubscribe addresses they consider inactive.
-        const shouldFetchPixels = recipients.some(
-          (feed) => feed.fetchTrackingPixels,
-        );
+        const shouldFetchPixels = recipients.some((feed) => feed.fetchTrackingPixels);
         if (shouldFetchPixels) {
           const pixelUrls = extractTrackingPixelUrls(rawContent);
           if (pixelUrls.length > 0) {
@@ -268,11 +239,9 @@ export const EmailIngestorLive: Layer.Layer<
           ? input.from.split("@")[1]?.trim()
           : undefined;
         const emailIcon =
-          senderDomain && senderDomain.length > 0
-            ? `https://${senderDomain}/favicon.ico`
-            : null;
+          senderDomain && senderDomain.length > 0 ? `https://${senderDomain}/favicon.ico` : null;
 
-        const nowIso = new Date().toISOString();
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
         const title = parsed.subject?.trim() || "Untitled";
         const entries = recipients.map((feed) => ({
           feedDbId: feed.id,
@@ -294,16 +263,17 @@ export const EmailIngestorLive: Layer.Layer<
           }
           return yield* repo.createEntriesWithSharedEnclosures(
             entries,
-            attachments.map(({ input }) => input),
+            attachments.map(({ input: enclosureInput }) => enclosureInput),
           );
         }).pipe(
           Effect.onError(() =>
             Effect.forEach(stagedIds, (publicId) =>
               storage.remove(publicId).pipe(
                 Effect.catchCause((cause) =>
-                  Effect.logWarning("Failed cleaning up staged attachment", { publicId, cause }).pipe(
-                    Effect.andThen(recordStatus({ maintenance: 1 })),
-                  ),
+                  Effect.logWarning("Failed cleaning up staged attachment", {
+                    publicId,
+                    cause,
+                  }).pipe(Effect.andThen(recordStatus({ maintenance: 1 }))),
                 ),
               ),
             ),
@@ -321,9 +291,10 @@ export const EmailIngestorLive: Layer.Layer<
           if (emailIcon !== null) {
             yield* repo.updateFeedEmailIcon(feed.id, emailIcon).pipe(
               Effect.catchCause((cause) =>
-                Effect.logWarning("Failed updating feed email icon", { feedId: feed.feedId, cause }).pipe(
-                    Effect.andThen(recordStatus({ maintenance: 1 })),
-                  ),
+                Effect.logWarning("Failed updating feed email icon", {
+                  feedId: feed.feedId,
+                  cause,
+                }).pipe(Effect.andThen(recordStatus({ maintenance: 1 }))),
               ),
             );
           }

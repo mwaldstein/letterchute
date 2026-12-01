@@ -1,11 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { Clock, Effect, Layer, Option } from "effect";
-import {
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { DateTime, Effect, type Layer, Option } from "effect";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   LetterchuteConfigService,
   EnclosureStorage,
@@ -23,11 +19,11 @@ import {
   type LetterchuteConfig,
 } from "@letterchute/core";
 import {
-  renderErrorPage,
+  renderErrorPageEffect,
   renderFaviconSvg,
-  renderFeedPage,
-  renderHomePage,
-  renderNotFoundPage,
+  renderFeedPageEffect,
+  renderHomePageEffect,
+  renderNotFoundPageEffect,
 } from "@letterchute/web";
 
 const ENTRY_CSP =
@@ -108,32 +104,29 @@ const htmlResponse = (
     ...(options?.headers !== undefined ? { headers: options.headers } : {}),
   });
 
-const jsonResponse = (
-  body: unknown,
-  status = 200,
-): HttpServerResponse.HttpServerResponse =>
+const jsonResponse = (body: unknown, status = 200): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.jsonUnsafe(body, { status });
 
-const notFoundResponse = (
+const notFoundResponse = Effect.fnUntraced(function* (
   request: HttpServerRequest.HttpServerRequest,
   config: LetterchuteConfig,
-): HttpServerResponse.HttpServerResponse => {
+): Effect.fn.Return<HttpServerResponse.HttpServerResponse> {
   if (wantsJson(request)) {
     return jsonResponse({ error: "Not found" }, 404);
   }
-  return htmlResponse(renderNotFoundPage({ config }), { status: 404 });
-};
+  return htmlResponse(yield* renderNotFoundPageEffect({ config }), { status: 404 });
+});
 
-const internalErrorResponse = (
+const internalErrorResponse = Effect.fnUntraced(function* (
   request: HttpServerRequest.HttpServerRequest,
   config: LetterchuteConfig,
   message = "An unexpected error occurred.",
-): HttpServerResponse.HttpServerResponse => {
+): Effect.fn.Return<HttpServerResponse.HttpServerResponse> {
   if (wantsJson(request)) {
     return jsonResponse({ error: message }, 500);
   }
-  return htmlResponse(renderErrorPage({ config, message }), { status: 500 });
-};
+  return htmlResponse(yield* renderErrorPageEffect({ config, message }), { status: 500 });
+});
 
 const parseFormOrJsonBody = (
   request: HttpServerRequest.HttpServerRequest,
@@ -141,9 +134,7 @@ const parseFormOrJsonBody = (
   Effect.gen(function* () {
     const contentType = (request.headers["content-type"] ?? "").toLowerCase();
     if (contentType.includes("application/json")) {
-      const parsed = yield* request.json.pipe(
-        Effect.mapError(() => "Invalid JSON request body."),
-      );
+      const parsed = yield* request.json.pipe(Effect.mapError(() => "Invalid JSON request body."));
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         return yield* Effect.fail("JSON body must be an object.");
       }
@@ -191,9 +182,7 @@ const validateTitle = (raw: unknown): string | { readonly error: string } => {
   return trimmed;
 };
 
-const validateIcon = (
-  raw: unknown,
-): string | null | { readonly error: string } => {
+const validateIcon = (raw: unknown): string | null | { readonly error: string } => {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== "string") {
     return { error: "Icon must be a valid http or https URL." };
@@ -240,8 +229,7 @@ const computeWeakEtag = (content: string): string => {
   return `W/"${hash}"`;
 };
 
-const stripWeakPrefix = (tag: string): string =>
-  tag.startsWith("W/") ? tag.slice(2) : tag;
+const stripWeakPrefix = (tag: string): string => (tag.startsWith("W/") ? tag.slice(2) : tag);
 
 const etagMatches = (ifNoneMatch: string | undefined, etag: string): boolean => {
   if (!ifNoneMatch) return false;
@@ -255,11 +243,7 @@ const etagMatches = (ifNoneMatch: string | undefined, etag: string): boolean => 
 export const LetterchuteHttpRoutesLive: Layer.Layer<
   never,
   never,
-  | HttpRouter.HttpRouter
-  | LetterchuteConfigService
-  | FeedRepository
-  | EnclosureStorage
-  | WebSubHub
+  HttpRouter.HttpRouter | LetterchuteConfigService | FeedRepository | EnclosureStorage | WebSubHub
 > = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const config = yield* LetterchuteConfigService;
@@ -269,11 +253,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
     const statusFeed = yield* Effect.serviceOption(StatusFeed);
 
     const withStorageErrorHandling = <R>(
-      effect: Effect.Effect<
-        HttpServerResponse.HttpServerResponse,
-        unknown,
-        R
-      >,
+      effect: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, R>,
     ): Effect.Effect<
       HttpServerResponse.HttpServerResponse,
       never,
@@ -291,7 +271,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
                 error: String(err),
               }),
             );
-            return internalErrorResponse(request, config);
+            return yield* internalErrorResponse(request, config);
           }),
         ),
       );
@@ -304,7 +284,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
         const searchParams = yield* HttpServerRequest.ParsedSearchParams;
         const flash = getSingleParam(searchParams, "flash");
         const error = getSingleParam(searchParams, "error");
-        return htmlResponse(renderHomePage({ config, flash, error }));
+        return htmlResponse(yield* renderHomePageEffect({ config, flash, error }));
       }),
     );
 
@@ -324,32 +304,36 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
 
     if (Option.isSome(statusFeed)) {
       const status = statusFeed.value;
-      yield* router.add("GET", "/status.xml", withStorageErrorHandling(
-        Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest;
-          const headers = { "cache-control": "private, no-store", "x-robots-tag": "none" };
-          if (
-            status.token !== undefined &&
-            !statusCredentialsMatch(request.headers.authorization, status.token)
-          ) {
-            return HttpServerResponse.empty({
-              status: 401,
-              headers: { ...headers, "www-authenticate": 'Basic realm="Letterchute status"' },
+      yield* router.add(
+        "GET",
+        "/status.xml",
+        withStorageErrorHandling(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            const headers = { "cache-control": "private, no-store", "x-robots-tag": "none" };
+            if (
+              status.token !== undefined &&
+              !statusCredentialsMatch(request.headers.authorization, status.token)
+            ) {
+              return HttpServerResponse.empty({
+                status: 401,
+                headers: { ...headers, "www-authenticate": 'Basic realm="Letterchute status"' },
+              });
+            }
+            const now = DateTime.toDateUtc(yield* DateTime.now);
+            const snapshot = yield* status.read(statusFeedWindowStart(now));
+            const xml = renderStatusFeed({ baseUrl: config.baseUrl, now, ...snapshot });
+            const etag = computeWeakEtag(xml);
+            if (etagMatches(request.headers["if-none-match"], etag)) {
+              return HttpServerResponse.empty({ status: 304, headers: { ...headers, etag } });
+            }
+            return HttpServerResponse.text(xml, {
+              contentType: "application/atom+xml; charset=utf-8",
+              headers: { ...headers, etag },
             });
-          }
-          const now = new Date(yield* Clock.currentTimeMillis);
-          const snapshot = yield* status.read(statusFeedWindowStart(now));
-          const xml = renderStatusFeed({ baseUrl: config.baseUrl, now, ...snapshot });
-          const etag = computeWeakEtag(xml);
-          if (etagMatches(request.headers["if-none-match"], etag)) {
-            return HttpServerResponse.empty({ status: 304, headers: { ...headers, etag } });
-          }
-          return HttpServerResponse.text(xml, {
-            contentType: "application/atom+xml; charset=utf-8",
-            headers: { ...headers, etag },
-          });
-        }),
-      ));
+          }),
+        ),
+      );
     }
 
     // POST /feeds (and /api/feeds alias)
@@ -361,10 +345,9 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           if (wantsJson(request)) {
             return jsonResponse({ error: bodyResult.failure }, 400);
           }
-          return HttpServerResponse.redirect(
-            `/?error=${encodeURIComponent(bodyResult.failure)}`,
-            { status: 303 },
-          );
+          return HttpServerResponse.redirect(`/?error=${encodeURIComponent(bodyResult.failure)}`, {
+            status: 303,
+          });
         }
 
         const titleResult = validateTitle(bodyResult.success["title"]);
@@ -372,17 +355,16 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           if (wantsJson(request)) {
             return jsonResponse({ error: titleResult.error }, 400);
           }
-          return HttpServerResponse.redirect(
-            `/?error=${encodeURIComponent(titleResult.error)}`,
-            { status: 303 },
-          );
+          return HttpServerResponse.redirect(`/?error=${encodeURIComponent(titleResult.error)}`, {
+            status: 303,
+          });
         }
 
         const feed = yield* repo.createFeed({
           title: titleResult,
           feedId: generatePublicId(32),
           inboxId: generatePublicId(32),
-          createdAt: new Date().toISOString(),
+          createdAt: DateTime.formatIso(yield* DateTime.now),
         });
 
         if (wantsJson(request)) {
@@ -420,11 +402,11 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           if (rawFeedId.endsWith(".xml")) {
             const actualFeedId = rawFeedId.slice(0, -4);
             if (actualFeedId.length === 0) {
-              return notFoundResponse(request, config);
+              return yield* notFoundResponse(request, config);
             }
             const feedOpt = yield* repo.getFeedByFeedId(actualFeedId);
             if (Option.isNone(feedOpt)) {
-              return notFoundResponse(request, config);
+              return yield* notFoundResponse(request, config);
             }
             const feed = feedOpt.value;
             const entries = yield* repo.listEntries(feed.id);
@@ -449,12 +431,12 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           }
 
           if (rawFeedId.length === 0) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           const feedOpt = yield* repo.getFeedByFeedId(rawFeedId);
           if (Option.isNone(feedOpt)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
           const feed = feedOpt.value;
           const entries = yield* repo.listEntries(feed.id);
@@ -463,7 +445,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const error = getSingleParam(searchParams, "error");
 
           return htmlResponse(
-            renderFeedPage({ config, feed, entries, flash, error }),
+            yield* renderFeedPageEffect({ config, feed, entries, flash, error }),
             {
               status: 200,
               headers: { "x-robots-tag": "none" },
@@ -482,10 +464,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const feedId = params["feedId"] ?? "";
           const respondJson =
             wantsJson(request) ||
-            (preferJson &&
-              !(request.headers["accept"] ?? "")
-                .toLowerCase()
-                .includes("text/html"));
+            (preferJson && !(request.headers["accept"] ?? "").toLowerCase().includes("text/html"));
 
           const bodyResult = yield* Effect.result(parseFormOrJsonBody(request));
           if (bodyResult._tag === "Failure") {
@@ -529,10 +508,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
             "stripWrapperFormatting",
             isSettingsForm,
           );
-          if (
-            stripResult !== undefined &&
-            typeof stripResult !== "boolean"
-          ) {
+          if (stripResult !== undefined && typeof stripResult !== "boolean") {
             if (respondJson) {
               return jsonResponse({ error: stripResult.error }, 400);
             }
@@ -547,10 +523,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
             "fetchTrackingPixels",
             isSettingsForm,
           );
-          if (
-            pixelResult !== undefined &&
-            typeof pixelResult !== "boolean"
-          ) {
+          if (pixelResult !== undefined && typeof pixelResult !== "boolean") {
             if (respondJson) {
               return jsonResponse({ error: pixelResult.error }, 400);
             }
@@ -569,13 +542,11 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
             })
             .pipe(
               Effect.map(Option.some),
-              Effect.catchTag("FeedNotFoundError", () =>
-                Effect.succeed(Option.none()),
-              ),
+              Effect.catchTag("FeedNotFoundError", () => Effect.succeed(Option.none())),
             );
 
           if (Option.isNone(updated)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           if (respondJson) {
@@ -590,11 +561,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
       );
 
     yield* router.add("PATCH", "/feeds/:feedId", makeUpdateFeedHandler(true));
-    yield* router.add(
-      "POST",
-      "/feeds/:feedId/settings",
-      makeUpdateFeedHandler(false),
-    );
+    yield* router.add("POST", "/feeds/:feedId/settings", makeUpdateFeedHandler(false));
 
     // DELETE /feeds/:feedId and POST /feeds/:feedId/delete
     const makeDeleteFeedHandler = (preferJson: boolean) =>
@@ -605,10 +572,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const feedId = params["feedId"] ?? "";
           const respondJson =
             wantsJson(request) ||
-            (preferJson &&
-              !(request.headers["accept"] ?? "")
-                .toLowerCase()
-                .includes("text/html"));
+            (preferJson && !(request.headers["accept"] ?? "").toLowerCase().includes("text/html"));
 
           const deleted = yield* repo.deleteFeed(feedId).pipe(
             Effect.as(true),
@@ -616,7 +580,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           );
 
           if (!deleted) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           if (respondJson) {
@@ -630,11 +594,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
       );
 
     yield* router.add("DELETE", "/feeds/:feedId", makeDeleteFeedHandler(true));
-    yield* router.add(
-      "POST",
-      "/feeds/:feedId/delete",
-      makeDeleteFeedHandler(false),
-    );
+    yield* router.add("POST", "/feeds/:feedId/delete", makeDeleteFeedHandler(false));
 
     // GET /feeds/:feedId/entries/:entryFile
     yield* router.add(
@@ -648,24 +608,21 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const entryFile = params["entryFile"] ?? "";
 
           if (!entryFile.endsWith(".html")) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
           const entryPublicId = entryFile.slice(0, -5);
           if (entryPublicId.length === 0) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           const feedOpt = yield* repo.getFeedByFeedId(feedId);
           if (Option.isNone(feedOpt)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
-          const entryOpt = yield* repo.getEntry(
-            feedOpt.value.id,
-            entryPublicId,
-          );
+          const entryOpt = yield* repo.getEntry(feedOpt.value.id, entryPublicId);
           if (Option.isNone(entryOpt)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           const searchParams = yield* HttpServerRequest.ParsedSearchParams;
@@ -701,7 +658,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
 
           const feedOpt = yield* repo.getFeedByFeedId(feedId);
           if (Option.isNone(feedOpt)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
           const feed = feedOpt.value;
 
@@ -722,10 +679,9 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const topic = form["hub.topic"] ?? form["hub.url"] ?? "";
           const expectedTopic = feedAtomUrl(feed, config);
           if (topic !== expectedTopic) {
-            return HttpServerResponse.text(
-              "hub.topic does not match this feed's Atom URL.",
-              { status: 400 },
-            );
+            return HttpServerResponse.text("hub.topic does not match this feed's Atom URL.", {
+              status: 400,
+            });
           }
 
           const callback = form["hub.callback"] ?? "";
@@ -735,21 +691,15 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
             });
           }
 
-          const validation = yield* Effect.result(
-            webSubHub.validateCallbackUrl(callback),
-          );
+          const validation = yield* Effect.result(webSubHub.validateCallbackUrl(callback));
           if (validation._tag === "Failure") {
             const err = validation.failure;
-            const reason =
-              err._tag === "ValidationError" ? err.message : err.reason;
+            const reason = err._tag === "ValidationError" ? err.message : err.reason;
             return HttpServerResponse.text(reason, { status: 400 });
           }
 
           if (mode === "subscribe") {
-            const otherCount = yield* repo.countOtherWebSubSubscriptions(
-              feed.id,
-              callback,
-            );
+            const otherCount = yield* repo.countOtherWebSubSubscriptions(feed.id, callback);
             if (otherCount >= config.webSubMaxSubscriptionsPerFeed) {
               return HttpServerResponse.text(
                 "Maximum WebSub subscriptions reached for this feed.",
@@ -759,10 +709,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           }
 
           const rawSecret = form["hub.secret"];
-          const secret =
-            rawSecret !== undefined && rawSecret.length > 0
-              ? rawSecret
-              : undefined;
+          const secret = rawSecret !== undefined && rawSecret.length > 0 ? rawSecret : undefined;
 
           yield* Effect.forkDetach(
             webSubHub
@@ -774,7 +721,7 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
                 secret,
               })
               .pipe(
-                Effect.tap((verified) => verified ? Effect.void : recordStatus({ webSub: 1 })),
+                Effect.tap((verified) => (verified ? Effect.void : recordStatus({ webSub: 1 }))),
                 Effect.catchCause((cause) =>
                   Effect.logWarning("WebSub verification failed").pipe(
                     Effect.andThen(recordStatus({ webSub: 1 })),
@@ -805,12 +752,12 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
           const filename = params["filename"] ?? "";
 
           if (publicId.length === 0 || filename.length === 0) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           const bytesOpt = yield* enclosureStorage.get(publicId, filename);
           if (Option.isNone(bytesOpt)) {
-            return notFoundResponse(request, config);
+            return yield* notFoundResponse(request, config);
           }
 
           return HttpServerResponse.uint8Array(bytesOpt.value, {
@@ -833,11 +780,10 @@ export const LetterchuteHttpRoutesLive: Layer.Layer<
       "/*",
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        return notFoundResponse(request, config);
+        return yield* notFoundResponse(request, config);
       }),
     );
   }),
 );
 
-export const makeLetterchuteHttpApp = () =>
-  HttpRouter.toHttpEffect(LetterchuteHttpRoutesLive);
+export const makeLetterchuteHttpApp = () => HttpRouter.toHttpEffect(LetterchuteHttpRoutesLive);

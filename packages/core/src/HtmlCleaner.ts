@@ -1,7 +1,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
-import { Effect } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { Data, Effect, Option } from "effect";
+import { type HttpClient, HttpClientRequest } from "effect/http";
 import { DOMParser } from "linkedom";
 import { isPrivateIp } from "./WebSubHub.js";
 
@@ -31,11 +31,10 @@ const LAYOUT_HTML_ATTRS = [
   "valign",
 ] as const;
 
-const MEDIA_OR_VOID_SELECTOR =
-  "img, svg, video, audio, hr, iframe, input, button, canvas, picture";
+const MEDIA_OR_VOID_SELECTOR = "img, svg, video, audio, hr, iframe, input, button, canvas, picture";
 
 // Invisible characters commonly used for email preheader padding
-const INVISIBLE_TEXT_RE = /[\s\u00a0\u00ad\u034f\u200b-\u200f\u2060\ufeff]+/g;
+const INVISIBLE_TEXT_RE = /(?:\s|[\u00a0\u00ad\u200b-\u200f\u2060\ufeff]|\u034f)+/g;
 
 interface MinimalNode {
   readonly nodeType: number;
@@ -77,7 +76,11 @@ const parseStyleDeclarations = (
 
 const parsePixelDimension = (raw: string | null | undefined): number | null => {
   if (!raw) return null;
-  const cleaned = raw.trim().toLowerCase().replace(/!important$/i, "").trim();
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/!important$/i, "")
+    .trim();
   const match = cleaned.match(/^(\d+(?:\.\d+)?)(?:px)?$/);
   if (!match?.[1]) return null;
   const num = Number(match[1]);
@@ -191,7 +194,10 @@ export const extractTrackingPixelUrls = (html: string): ReadonlyArray<string> =>
 };
 
 const isAutoCenteringMargin = (prop: string, value: string): boolean => {
-  const norm = value.toLowerCase().replace(/!important/g, "").trim();
+  const norm = value
+    .toLowerCase()
+    .replace(/!important/g, "")
+    .trim();
   if (prop === "margin-left" || prop === "margin-right") {
     return norm === "auto";
   }
@@ -284,9 +290,7 @@ export const stripEmailWrapperFormatting = (html: string): string => {
   if (!root) return html;
 
   // 1. Remove non-body metadata/style/script tags that shouldn't live inside Atom HTML fragments
-  for (const el of Array.from(
-    root.querySelectorAll("style, script, meta, link, title"),
-  )) {
+  for (const el of Array.from(root.querySelectorAll("style, script, meta, link, title"))) {
     el.remove?.();
   }
 
@@ -344,7 +348,7 @@ export const stripEmailWrapperFormatting = (html: string): string => {
   }
 
   // 6. Conservatively unwrap unambiguous layout tables (innermost-first)
-  const tables = Array.from(root.querySelectorAll("table")).reverse();
+  const tables = Array.from(root.querySelectorAll("table")).toReversed();
   for (const table of tables) {
     if (!table.parentNode) continue;
     if (semanticTables.has(table) || isSemanticDataTable(table)) continue;
@@ -386,26 +390,27 @@ export const stripEmailWrapperFormatting = (html: string): string => {
   return cleaned.length > 0 || html.trim().length === 0 ? cleaned : html;
 };
 
+class PixelDnsLookupError extends Data.TaggedError("PixelDnsLookupError")<{
+  readonly host: string;
+  readonly cause: unknown;
+}> {}
+
 const isSafeExternalPixelUrl = (
   rawUrl: string,
   ownHostname: string,
 ): Effect.Effect<boolean, never> =>
   Effect.gen(function* () {
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
+    const parsedOpt = yield* Effect.option(Effect.try(() => new URL(rawUrl)));
+    if (Option.isNone(parsedOpt)) {
       return false;
     }
+    const parsed = parsedOpt.value;
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return false;
     }
 
     const rawHost = parsed.hostname.toLowerCase();
-    const host =
-      rawHost.startsWith("[") && rawHost.endsWith("]")
-        ? rawHost.slice(1, -1)
-        : rawHost;
+    const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
 
     if (
       host === ownHostname.toLowerCase() ||
@@ -422,7 +427,7 @@ const isSafeExternalPixelUrl = (
 
     const resolved = yield* Effect.tryPromise({
       try: () => dns.lookup(host, { all: true }),
-      catch: () => new Error("DNS lookup failed"),
+      catch: (cause) => new PixelDnsLookupError({ host, cause }),
     }).pipe(Effect.catch(() => Effect.succeed([] as const)));
 
     if (resolved.length === 0 || resolved.some((r) => isPrivateIp(r.address))) {
@@ -457,9 +462,7 @@ export const fetchTrackingPixels = (params: {
           ),
         );
 
-        const res = yield* params.httpClient
-          .execute(req)
-          .pipe(Effect.timeout("5 seconds"));
+        const res = yield* params.httpClient.execute(req).pipe(Effect.timeout("5 seconds"));
 
         yield* Effect.logDebug("Fetched tracking pixel").pipe(
           Effect.annotateLogs({ url, status: res.status }),

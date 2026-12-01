@@ -42,15 +42,11 @@ const sampleFeed: Feed = {
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
-const makeStubRepo = (
-  overrides?: Partial<FeedRepositoryShape>,
-): FeedRepositoryShape => ({
+const makeStubRepo = (overrides?: Partial<FeedRepositoryShape>): FeedRepositoryShape => ({
   createFeed: () => Effect.die("unused"),
   getFeedByFeedId: () => Effect.succeed(Option.none()),
   getFeedByInboxId: (inboxId) =>
-    Effect.succeed(
-      inboxId === sampleFeed.inboxId ? Option.some(sampleFeed) : Option.none(),
-    ),
+    Effect.succeed(inboxId === sampleFeed.inboxId ? Option.some(sampleFeed) : Option.none()),
   getFeedByDbId: () => Effect.succeed(Option.none()),
   updateFeed: () => Effect.die("unused"),
   updateFeedEmailIcon: () => Effect.void,
@@ -97,16 +93,16 @@ const makeTestLayers = (options?: {
   ) => Effect.Effect<void, never>;
   readonly httpClient?: HttpClient.HttpClient;
 }) => {
-  const configLayer = Layer.succeed(
-    LetterchuteConfigService,
-    options?.config ?? prodConfig,
-  );
+  const configLayer = Layer.succeed(LetterchuteConfigService, options?.config ?? prodConfig);
   const repo = makeStubRepo(options?.repo);
   const repoLayer = Layer.succeed(FeedRepository, {
     ...repo,
-    createEntriesWithSharedEnclosures: options?.repo?.createEntriesWithSharedEnclosures ??
+    createEntriesWithSharedEnclosures:
+      options?.repo?.createEntriesWithSharedEnclosures ??
       ((entries, enclosures) =>
-        Effect.forEach(entries, (entry) => repo.createEntryWithEnclosures({ ...entry, enclosures }))),
+        Effect.forEach(entries, (entry) =>
+          repo.createEntryWithEnclosures({ ...entry, enclosures }),
+        )),
   });
   const webSubLayer = Layer.succeed(WebSubHub, {
     validateCallbackUrl: () => Effect.die("unused"),
@@ -117,9 +113,7 @@ const makeTestLayers = (options?: {
     HttpClient.HttpClient,
     options?.httpClient ??
       HttpClient.make((request) =>
-        Effect.succeed(
-          HttpClientResponse.fromWeb(request, new Response("", { status: 200 })),
-        ),
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("", { status: 200 }))),
       ),
   );
   const baseDeps = Layer.mergeAll(
@@ -179,12 +173,8 @@ describe("EmailIngestor", () => {
     });
 
     it("allows @localhost senders only in development mode", async () => {
-      expect(Exit.isFailure(await runValidate("tester@localhost", prodConfig))).toBe(
-        true,
-      );
-      expect(Exit.isSuccess(await runValidate("tester@localhost", devConfig))).toBe(
-        true,
-      );
+      expect(Exit.isFailure(await runValidate("tester@localhost", prodConfig))).toBe(true);
+      expect(Exit.isSuccess(await runValidate("tester@localhost", devConfig))).toBe(true);
     });
   });
 
@@ -278,20 +268,20 @@ describe("EmailIngestor", () => {
         const ingestor = yield* EmailIngestor;
         const storage = yield* EnclosureStorage;
 
-        const results = yield* ingestor.ingestRawEmail({
+        const ingested = yield* ingestor.ingestRawEmail({
           from: "editor@news.example.com",
           recipients: [sampleFeed],
           raw: rawEmail,
         });
 
-        const entry = results[0]!.entry;
+        const entry = ingested[0]!.entry;
         const logoEnc = entry.enclosures.find((e) => e.filename === "logo.png")!;
         const pdfEnc = entry.enclosures.find((e) => e.filename === "report-2026.pdf")!;
 
-        const storedLogo = yield* storage.get(logoEnc.publicId, logoEnc.filename);
-        const storedPdf = yield* storage.get(pdfEnc.publicId, pdfEnc.filename);
+        const logo = yield* storage.get(logoEnc.publicId, logoEnc.filename);
+        const pdf = yield* storage.get(pdfEnc.publicId, pdfEnc.filename);
 
-        return { results, storedLogo, storedPdf };
+        return { results: ingested, storedLogo: logo, storedPdf: pdf };
       }).pipe(Effect.provide(layers), Effect.runPromise);
 
       expect(results).toHaveLength(1);
@@ -320,9 +310,7 @@ describe("EmailIngestor", () => {
       }
 
       // Verify cid: rewritten to /files/<publicId>/<filename>
-      expect(entry.content).toContain(
-        `src="/files/${logoEnc.publicId}/${logoEnc.filename}"`,
-      );
+      expect(entry.content).toContain(`src="/files/${logoEnc.publicId}/${logoEnc.filename}"`);
       expect(entry.content).not.toContain("cid:logo@example.com");
 
       // Verify emailIcon updated on repository
@@ -356,9 +344,7 @@ describe("EmailIngestor", () => {
       expect(entry.title).toBe("Untitled");
       expect(entry.alternateFeedUrl).toBeNull();
       expect(entry.enclosures).toHaveLength(0);
-      expect(entry.content).toContain(
-        '<pre>Hello &lt;world&gt; &amp; "friends"!',
-      );
+      expect(entry.content).toContain('<pre>Hello &lt;world&gt; &amp; "friends"!');
       expect(entry.content).toContain("</pre>");
       expect(entry.content).not.toContain("<world>");
     });
@@ -376,9 +362,7 @@ describe("EmailIngestor", () => {
       const fetchedPixels: Array<{ url: string; ua: string | undefined }> = [];
       const mockHttp = HttpClient.make((req) => {
         fetchedPixels.push({ url: req.url, ua: req.headers["user-agent"] });
-        return Effect.succeed(
-          HttpClientResponse.fromWeb(req, new Response("", { status: 200 })),
-        );
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 200 })));
       });
 
       const cleanedFeed: Feed = {

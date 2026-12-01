@@ -30,7 +30,10 @@ export const formatTimestamp = (iso: string): string => {
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
-  return date.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+  return date
+    .toISOString()
+    .replace("T", " ")
+    .replace(/\.\d{3}Z$/, " UTC");
 };
 
 export const renderFaviconSvg = (): string =>
@@ -112,33 +115,37 @@ export const renderPageShell = <Msg>(
 
   const errorBanner =
     error && error.trim() !== ""
-      ? h.div
-          .class("alert alert-error")
-          .attr("role", "alert")
-          .children(h.span(error))
+      ? h.div.class("alert alert-error").attr("role", "alert").children(h.span(error))
       : null;
 
-  return h.div.class("page-shell").children(
-    h.header.class("site-header").children(
-      h.div.class("container site-header-inner").children(
-        h.a
-          .class("brand")
-          .attr("href", "/")
-          .children(renderLogo(h), h.span("Letterchute")),
-        h.span.class("header-tagline").children("Turn email newsletters into clean Atom feeds."),
-      ),
-    ),
-    h.main.children(
-      h.div.class("container").children(flashBanner, errorBanner, content),
-    ),
-    h.footer.class("site-footer").children(
-      h.div.class("container site-footer-inner").children(
-        h.span.children(
-          "Letterchute · Private newsletter-to-Atom bridge on ",
-          h.code(config.hostname),
+  return h.div
+    .class("page-shell")
+    .children(
+      h.header
+        .class("site-header")
+        .children(
+          h.div
+            .class("container site-header-inner")
+            .children(
+              h.a.class("brand").attr("href", "/").children(renderLogo(h), h.span("Letterchute")),
+              h.span
+                .class("header-tagline")
+                .children("Turn email newsletters into clean Atom feeds."),
+            ),
         ),
-        h.span.children(h.a.attr("href", "/").children("Create a feed")),
-      ),
-    ),
-  );
+      h.main.children(h.div.class("container").children(flashBanner, errorBanner, content)),
+      h.footer
+        .class("site-footer")
+        .children(
+          h.div
+            .class("container site-footer-inner")
+            .children(
+              h.span.children(
+                "Letterchute · Private newsletter-to-Atom bridge on ",
+                h.code(config.hostname),
+              ),
+              h.span.children(h.a.attr("href", "/").children("Create a feed")),
+            ),
+        ),
+    );
 };

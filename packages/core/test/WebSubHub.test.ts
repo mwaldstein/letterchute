@@ -1,10 +1,6 @@
 import crypto from "node:crypto";
 import { Effect, Exit, Layer, Option } from "effect";
-import {
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";
+import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http";
 import { describe, expect, it, vi } from "vitest";
 import {
   LetterchuteConfigService,
@@ -52,9 +48,7 @@ const sampleEntry: FeedEntryWithEnclosures = {
   enclosures: [],
 };
 
-const makeStubRepo = (
-  overrides?: Partial<FeedRepositoryShape>,
-): FeedRepositoryShape => ({
+const makeStubRepo = (overrides?: Partial<FeedRepositoryShape>): FeedRepositoryShape => ({
   createFeed: () => Effect.die("unused"),
   getFeedByFeedId: () => Effect.succeed(Option.none()),
   getFeedByInboxId: () => Effect.succeed(Option.none()),
@@ -101,15 +95,11 @@ const makeHubLayer = (params: {
     HttpClient.make((request, url) =>
       params.httpHandler
         ? params.httpHandler(request, url)
-        : Effect.succeed(
-            HttpClientResponse.fromWeb(request, new Response("", { status: 200 })),
-          ),
+        : Effect.succeed(HttpClientResponse.fromWeb(request, new Response("", { status: 200 }))),
     ),
   );
 
-  return WebSubHubLive.pipe(
-    Layer.provide(Layer.mergeAll(configLayer, repoLayer, httpClientLayer)),
-  );
+  return WebSubHubLive.pipe(Layer.provide(Layer.mergeAll(configLayer, repoLayer, httpClientLayer)));
 };
 
 describe("WebSubHub", () => {
@@ -165,10 +155,7 @@ describe("WebSubHub", () => {
     it("produces the expected sha256 HMAC digest", () => {
       const secret = "super-secret-key";
       const body = "<feed><title>Hello</title></feed>";
-      const expected = `sha256=${crypto
-        .createHmac("sha256", secret)
-        .update(body)
-        .digest("hex")}`;
+      const expected = `sha256=${crypto.createHmac("sha256", secret).update(body).digest("hex")}`;
 
       expect(signWebSubPayload(secret, body)).toBe(expected);
       expect(signWebSubPayload(secret, body)).toMatch(/^sha256=[0-9a-f]{64}$/);
@@ -222,11 +209,7 @@ describe("WebSubHub", () => {
     });
 
     it("rejects non-http/https protocols", async () => {
-      for (const url of [
-        "ftp://93.184.216.34/cb",
-        "file:///etc/passwd",
-        "javascript:alert(1)",
-      ]) {
+      for (const url of ["ftp://93.184.216.34/cb", "file:///etc/passwd", "javascript:alert(1)"]) {
         const exit = await runValidate(url);
         expect(Exit.isFailure(exit)).toBe(true);
       }
@@ -387,10 +370,7 @@ describe("WebSubHub", () => {
       expect(ok).toBe(true);
       expect(capturedUrl?.searchParams.get("hub.mode")).toBe("unsubscribe");
       expect(capturedUrl?.searchParams.get("hub.lease_seconds")).toBeNull();
-      expect(deleteSpy).toHaveBeenCalledWith(
-        sampleFeed.id,
-        "https://93.184.216.34/hook",
-      );
+      expect(deleteSpy).toHaveBeenCalledWith(sampleFeed.id, "https://93.184.216.34/hook");
     });
   });
 
@@ -417,9 +397,7 @@ describe("WebSubHub", () => {
         },
         httpHandler: (request, url) => {
           const bodyBytes =
-            request.body._tag === "Uint8Array"
-              ? new TextDecoder().decode(request.body.body)
-              : "";
+            request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
           captured.push({
             url: url.toString(),
             method: request.method,
@@ -447,9 +425,7 @@ describe("WebSubHub", () => {
       );
       expect(req.body).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
       expect(req.body).toContain("<title>Hello WebSub</title>");
-      expect(req.headers["x-hub-signature"]).toBe(
-        signWebSubPayload("signing-secret", req.body),
-      );
+      expect(req.headers["x-hub-signature"]).toBe(signWebSubPayload("signing-secret", req.body));
     });
 
     it("omits X-Hub-Signature when subscription has no secret", async () => {
@@ -505,9 +481,7 @@ describe("WebSubHub", () => {
         },
         httpHandler: (request, url) => {
           const status = url.pathname === "/gone" ? 410 : 200;
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(request, new Response("", { status })),
-          );
+          return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("", { status })));
         },
       });
 

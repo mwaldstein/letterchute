@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Record pre-certificate SMTP TLS client incompatibilities (such as unsupported protocol or cipher probes) as daily status activity instead of TLS warning incidents, include the remote client IP in SMTP TLS error logs, and deduplicate repeated error events from a single failed STARTTLS handshake.
+- Throttle repeated incompatible SMTP TLS probe bursts and excessive per-IP concurrent connections with temporary `421` responses, while never throttling client certificate alerts and automatically suspending TLS probe cooldowns when the active certificate is expired or nearing expiration.
+
 ## 0.2.0 (2026-11-29)
 
 - Subscribe to `/status.xml` for daily UTC summaries of SMTP ingestion, deliveries, rejected and deferred replies, warnings, and errors.

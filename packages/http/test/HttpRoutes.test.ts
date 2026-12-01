@@ -1,11 +1,6 @@
 import { createServer } from "node:http";
 import { Context, Effect, Exit, Layer, Option, Ref, Scope } from "effect";
-import {
-  HttpClient,
-  HttpClientResponse,
-  HttpRouter,
-  HttpServer,
-} from "effect/http";
+import { HttpClient, HttpClientResponse, HttpRouter, HttpServer } from "effect/http";
 import { NodeHttpServer } from "@effect/platform-node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -29,9 +24,7 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
     Effect.gen(function* () {
       const nextIdRef = yield* Ref.make(1);
       const feedsRef = yield* Ref.make(new Map<string, Feed>());
-      const entriesRef = yield* Ref.make(
-        new Map<number, Array<FeedEntryWithEnclosures>>(),
-      );
+      const entriesRef = yield* Ref.make(new Map<number, Array<FeedEntryWithEnclosures>>());
       const subsRef = yield* Ref.make(new Map<number, Array<WebSubSubscription>>());
 
       const nextId = () => Ref.getAndUpdate(nextIdRef, (n) => n + 1);
@@ -59,9 +52,7 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
             return feed;
           }),
         getFeedByFeedId: (feedId) =>
-          Ref.get(feedsRef).pipe(
-            Effect.map((map) => Option.fromUndefinedOr(map.get(feedId))),
-          ),
+          Ref.get(feedsRef).pipe(Effect.map((map) => Option.fromUndefinedOr(map.get(feedId)))),
         getFeedByInboxId: (inboxId) =>
           Ref.get(feedsRef).pipe(
             Effect.map((map) => {
@@ -92,8 +83,7 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
               icon: patch.icon,
               stripWrapperFormatting:
                 patch.stripWrapperFormatting ?? existing.stripWrapperFormatting,
-              fetchTrackingPixels:
-                patch.fetchTrackingPixels ?? existing.fetchTrackingPixels,
+              fetchTrackingPixels: patch.fetchTrackingPixels ?? existing.fetchTrackingPixels,
             };
             yield* Ref.update(feedsRef, (map) => {
               const next = new Map(map);
@@ -130,16 +120,12 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
             });
           }),
         listEntries: (feedDbId) =>
-          Ref.get(entriesRef).pipe(
-            Effect.map((map) => [...(map.get(feedDbId) ?? [])]),
-          ),
+          Ref.get(entriesRef).pipe(Effect.map((map) => [...(map.get(feedDbId) ?? [])])),
         getEntry: (feedDbId, entryPublicId) =>
           Ref.get(entriesRef).pipe(
             Effect.map((map) =>
               Option.fromUndefinedOr(
-                (map.get(feedDbId) ?? []).find(
-                  (e) => e.publicId === entryPublicId,
-                ),
+                (map.get(feedDbId) ?? []).find((e) => e.publicId === entryPublicId),
               ),
             ),
           ),
@@ -219,16 +205,12 @@ const makeInMemoryFeedRepository = (): Layer.Layer<FeedRepository> =>
             return next;
           }),
         listWebSubSubscriptions: (feedDbId) =>
-          Ref.get(subsRef).pipe(
-            Effect.map((map) => [...(map.get(feedDbId) ?? [])]),
-          ),
+          Ref.get(subsRef).pipe(Effect.map((map) => [...(map.get(feedDbId) ?? [])])),
         countOtherWebSubSubscriptions: (feedDbId, excludeCallback) =>
           Ref.get(subsRef).pipe(
             Effect.map(
               (map) =>
-                (map.get(feedDbId) ?? []).filter(
-                  (s) => s.callback !== excludeCallback,
-                ).length,
+                (map.get(feedDbId) ?? []).filter((s) => s.callback !== excludeCallback).length,
             ),
           ),
         deleteExpiredWebSubSubscriptions: () => Effect.succeed(0),
@@ -256,9 +238,7 @@ describe("Letterchute HTTP Routes", () => {
     const mockHttpClient = Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req) =>
-        Effect.succeed(
-          HttpClientResponse.fromWeb(req, new Response("", { status: 200 })),
-        ),
+        Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 200 }))),
       ),
     );
     const webSubLayer = WebSubHubLive.pipe(
@@ -275,9 +255,7 @@ describe("Letterchute HTTP Routes", () => {
       disableListenLog: true,
     }).pipe(
       Layer.provideMerge(serverLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(configLayer, repoLayer, enclosureLayer, webSubLayer),
-      ),
+      Layer.provideMerge(Layer.mergeAll(configLayer, repoLayer, enclosureLayer, webSubLayer)),
     );
 
     const scope = Effect.runSync(Scope.make());
@@ -351,9 +329,7 @@ describe("Letterchute HTTP Routes", () => {
 
     const xmlRes = await fetch(`${baseUrl}/feeds/${feedId}.xml`);
     expect(xmlRes.status).toBe(200);
-    expect(xmlRes.headers.get("content-type")).toBe(
-      "application/atom+xml; charset=utf-8",
-    );
+    expect(xmlRes.headers.get("content-type")).toBe("application/atom+xml; charset=utf-8");
     expect(xmlRes.headers.get("x-robots-tag")).toBe("none");
     expect(xmlRes.headers.get("cache-control")).toBe("private, max-age=60");
     const etag = xmlRes.headers.get("etag");
@@ -391,9 +367,7 @@ describe("Letterchute HTTP Routes", () => {
       }),
     );
 
-    const res = await fetch(
-      `${baseUrl}/feeds/${feedId}/entries/${entry.publicId}.html`,
-    );
+    const res = await fetch(`${baseUrl}/feeds/${feedId}/entries/${entry.publicId}.html`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(res.headers.get("content-security-policy")).toBe(
@@ -476,21 +450,15 @@ describe("Letterchute HTTP Routes", () => {
 
   it("GET /files/:publicId/:filename serves enclosure bytes with nosniff and sandbox CSP", async () => {
     const payload = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    await Effect.runPromise(
-      enclosureService.put("encpublic123", "logo.png", payload),
-    );
+    await Effect.runPromise(enclosureService.put("encpublic123", "logo.png", payload));
 
     const res = await fetch(`${baseUrl}/files/encpublic123/logo.png`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(res.headers.get("content-security-policy")).toBe(
-      "default-src 'none'; sandbox",
-    );
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(res.headers.get("x-robots-tag")).toBe("none");
-    expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=2592000, immutable",
-    );
+    expect(res.headers.get("cache-control")).toBe("public, max-age=2592000, immutable");
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(bytes)).toEqual(Array.from(payload));
 

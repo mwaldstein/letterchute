@@ -21,21 +21,20 @@ This behavior is enabled by default and can be turned off in each feed’s setti
 
 ## Workspace Packages
 
-| Package | Description |
-|---|---|
-| `@letterchute/core` | Domain schemas, errors, `FeedRepository` & `EnclosureStorage` ports, `EmailIngestor` (`postal-mime` + `linkedom`), `AtomRenderer`, SSRF-safe `WebSubHub`, and `Retention` |
-| `@letterchute/sql-sqlite` | `@effect/sql-sqlite-node` migrations, `SqliteFeedRepositoryLive`, and `LocalFsEnclosureStorage` |
-| `@letterchute/smtp` | `Layer.scoped` wrapper around `smtp-server` feeding `EmailIngestor` |
-| `@letterchute/web` | `@effect/ui` components + `HtmlServer.renderToHtml` SSR UI |
-| `@letterchute/http` | Effect `HttpRouter` routes (JSON API, Atom XML, CSP-hardened entry HTML, WebSub hub, `/files/*`, Web UI) |
-| `@letterchute/app` | Composition root (`Config`, `Layer` wiring, HTTP + SMTP + Retention fibers) |
+| Package                   | Description                                                                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@letterchute/core`       | Domain schemas, errors, `FeedRepository` & `EnclosureStorage` ports, `EmailIngestor` (`postal-mime` + `linkedom`), `AtomRenderer`, SSRF-safe `WebSubHub`, and `Retention` |
+| `@letterchute/sql-sqlite` | `@effect/sql-sqlite-node` migrations, `SqliteFeedRepositoryLive`, and `LocalFsEnclosureStorage`                                                                           |
+| `@letterchute/smtp`       | `Layer.scoped` wrapper around `smtp-server` feeding `EmailIngestor`                                                                                                       |
+| `@letterchute/web`        | `@effect/ui` components + `HtmlServer.renderToHtml` SSR UI                                                                                                                |
+| `@letterchute/http`       | Effect `HttpRouter` routes (JSON API, Atom XML, CSP-hardened entry HTML, WebSub hub, `/files/*`, Web UI)                                                                  |
+| `@letterchute/app`        | Composition root (`Config`, `Layer` wiring, HTTP + SMTP + Retention fibers)                                                                                               |
 
 ## Quick Start
 
 ```bash
 pnpm install
-pnpm typecheck
-pnpm test
+pnpm check
 pnpm dev
 ```
 
@@ -59,24 +58,24 @@ docker run -d \
 
 ### Environment Variables
 
-| Variable | Default | Description |
-|---|---|---|
-| `LETTERCHUTE_HOSTNAME` | `localhost` | Inbound email domain (`<inboxId>@<hostname>`) |
-| `LETTERCHUTE_BASE_URL` | `http://localhost:3000` | Public base URL for Atom links |
-| `LETTERCHUTE_ENV` | `development` | `development` or `production` |
-| `LETTERCHUTE_HTTP_HOST` | `0.0.0.0` | HTTP bind host |
-| `LETTERCHUTE_HTTP_PORT` | `3000` | HTTP bind port |
-| `LETTERCHUTE_STATUS_FEED_TOKEN` | *(optional)* | Password for Letterchute's Basic Auth on `/status.xml` |
-| `LETTERCHUTE_SMTP_HOST` | `0.0.0.0` | SMTP bind host |
-| `LETTERCHUTE_SMTP_PORT` | `2525` (`25` in prod) | SMTP bind port |
-| `LETTERCHUTE_SMTP_TLS_KEY` | *(optional)* | Path to TLS private key for STARTTLS (auto-reloaded on renewal) |
-| `LETTERCHUTE_SMTP_TLS_CERT` | *(optional)* | Path to TLS certificate for STARTTLS (auto-reloaded on renewal) |
-| `LETTERCHUTE_DATA_DIR` | `./data` | SQLite database & enclosure directory |
-| `LETTERCHUTE_MAX_FEED_BYTES` | `524288` (512 KiB) | Per-feed rolling size cap |
-| `LETTERCHUTE_MAX_EMAIL_BYTES` | `524288` (512 KiB) | Max accepted SMTP message size |
-| `LETTERCHUTE_RETENTION_MODE` | `duration` | Retention strategy: `duration`, `quantity`, or `all` |
-| `LETTERCHUTE_RETENTION_DAYS` | `30` | Entry TTL in days (when `LETTERCHUTE_RETENTION_MODE=duration`) |
-| `LETTERCHUTE_RETENTION_COUNT` | `50` | Max entries kept per feed (when `LETTERCHUTE_RETENTION_MODE=quantity`) |
+| Variable                        | Default                 | Description                                                            |
+| ------------------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `LETTERCHUTE_HOSTNAME`          | `localhost`             | Inbound email domain (`<inboxId>@<hostname>`)                          |
+| `LETTERCHUTE_BASE_URL`          | `http://localhost:3000` | Public base URL for Atom links                                         |
+| `LETTERCHUTE_ENV`               | `development`           | `development` or `production`                                          |
+| `LETTERCHUTE_HTTP_HOST`         | `0.0.0.0`               | HTTP bind host                                                         |
+| `LETTERCHUTE_HTTP_PORT`         | `3000`                  | HTTP bind port                                                         |
+| `LETTERCHUTE_STATUS_FEED_TOKEN` | _(optional)_            | Password for Letterchute's Basic Auth on `/status.xml`                 |
+| `LETTERCHUTE_SMTP_HOST`         | `0.0.0.0`               | SMTP bind host                                                         |
+| `LETTERCHUTE_SMTP_PORT`         | `2525` (`25` in prod)   | SMTP bind port                                                         |
+| `LETTERCHUTE_SMTP_TLS_KEY`      | _(optional)_            | Path to TLS private key for STARTTLS (auto-reloaded on renewal)        |
+| `LETTERCHUTE_SMTP_TLS_CERT`     | _(optional)_            | Path to TLS certificate for STARTTLS (auto-reloaded on renewal)        |
+| `LETTERCHUTE_DATA_DIR`          | `./data`                | SQLite database & enclosure directory                                  |
+| `LETTERCHUTE_MAX_FEED_BYTES`    | `524288` (512 KiB)      | Per-feed rolling size cap                                              |
+| `LETTERCHUTE_MAX_EMAIL_BYTES`   | `524288` (512 KiB)      | Max accepted SMTP message size                                         |
+| `LETTERCHUTE_RETENTION_MODE`    | `duration`              | Retention strategy: `duration`, `quantity`, or `all`                   |
+| `LETTERCHUTE_RETENTION_DAYS`    | `30`                    | Entry TTL in days (when `LETTERCHUTE_RETENTION_MODE=duration`)         |
+| `LETTERCHUTE_RETENTION_COUNT`   | `50`                    | Max entries kept per feed (when `LETTERCHUTE_RETENTION_MODE=quantity`) |
 
 Existing deployments can keep their `ATOMIZE_*` variables and `atomize.db`.
 When both environment variable names are set, `LETTERCHUTE_*` takes precedence.
@@ -103,8 +102,10 @@ entry per category. SQLite preserves counters across restarts. Statistics
 include accepted messages, recipient deliveries, attachments, SMTP response
 counts, service starts, and warnings and errors. SMTP rejection and deferral
 counts represent 5xx and 4xx SMTP replies, so one message can account for
-multiple replies. TLS incidents cover observed handshake failures,
-certificate load or reload failures, and expiration.
+multiple replies. Pre-certificate TLS client incompatibilities (such as
+unsupported protocol or cipher probes) and temporarily throttled connections
+are recorded as daily activity counts, while TLS incidents cover unexpected
+handshake failures, certificate load or reload failures, and expiration.
 
 Entries contain aggregate counts and fixed descriptions. A quiet day can
 also mean the service was offline, so keep an independent availability check

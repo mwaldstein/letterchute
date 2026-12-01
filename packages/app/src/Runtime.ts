@@ -27,17 +27,10 @@ export const makeLetterchuteServicesLayer = (appConfig: AppConfig) => {
   const storageLayer = makeLocalFsEnclosureStorageLayer(appConfig.dataDirectory);
   const httpClientLayer = FetchHttpClient.layer;
 
-  const baseLayer = Layer.mergeAll(
-    configLayer,
-    startedLayer,
-    storageLayer,
-    httpClientLayer,
-  );
+  const baseLayer = Layer.mergeAll(configLayer, startedLayer, storageLayer, httpClientLayer);
 
   const webSubLayer = WebSubHubLive.pipe(Layer.provide(baseLayer));
-  const ingestorLayer = EmailIngestorLive.pipe(
-    Layer.provide(Layer.merge(baseLayer, webSubLayer)),
-  );
+  const ingestorLayer = EmailIngestorLive.pipe(Layer.provide(Layer.merge(baseLayer, webSubLayer)));
 
   return Layer.mergeAll(baseLayer, webSubLayer, ingestorLayer);
 };
@@ -77,11 +70,9 @@ export const makeLetterchuteAppLayer = (appConfig: AppConfig) => {
     }),
   );
 
-  const appLayers = Layer.mergeAll(
-    httpLayer,
-    smtpLayer,
-    makeRetentionFiberLayer,
-  ).pipe(Layer.provideMerge(servicesLayer));
+  const appLayers = Layer.mergeAll(httpLayer, smtpLayer, makeRetentionFiberLayer).pipe(
+    Layer.provideMerge(servicesLayer),
+  );
 
   return startupLogLayer.pipe(Layer.provideMerge(appLayers));
 };

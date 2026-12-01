@@ -83,9 +83,7 @@ describe("HtmlCleaner", () => {
       const cleaned = stripEmailWrapperFormatting(beehiivHtml);
       expect(cleaned).toContain("<p>Beehiiv content</p>");
       expect(cleaned).not.toContain("<table");
-      expect(extractTrackingPixelUrls(beehiivHtml)).toEqual([
-        "https://93.184.216.34/open.gif",
-      ]);
+      expect(extractTrackingPixelUrls(beehiivHtml)).toEqual(["https://93.184.216.34/open.gif"]);
     });
   });
 

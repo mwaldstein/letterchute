@@ -29,12 +29,14 @@ export const NotFoundPage = Html.component({
   view: (h) =>
     renderPageShell(h, {
       config: h.props.config,
-      content: h.section.class("card status-page").children(
-        h.span.class("status-code").children("404"),
-        h.h1("Page not found"),
-        h.p("The feed or entry you requested does not exist, or it may have been deleted."),
-        h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
-      ),
+      content: h.section
+        .class("card status-page")
+        .children(
+          h.span.class("status-code").children("404"),
+          h.h1("Page not found"),
+          h.p("The feed or entry you requested does not exist, or it may have been deleted."),
+          h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
+        ),
     }),
 });
 
@@ -70,12 +72,14 @@ export const ErrorPage = Html.component({
 
     return renderPageShell(h, {
       config: props.config,
-      content: h.section.class("card status-page").children(
-        h.span.class("status-code").children("Error"),
-        h.h1("Something went wrong"),
-        h.p(message),
-        h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
-      ),
+      content: h.section
+        .class("card status-page")
+        .children(
+          h.span.class("status-code").children("Error"),
+          h.h1("Something went wrong"),
+          h.p(message),
+          h.a.class("btn btn-primary").attr("href", "/").children("Back to Letterchute"),
+        ),
     });
   },
 });

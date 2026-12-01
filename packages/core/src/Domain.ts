@@ -94,9 +94,7 @@ export const defaultLetterchuteConfig = (
   const hostname = overrides?.hostname ?? "localhost";
   const environment = overrides?.environment ?? "development";
   const defaultBaseUrl =
-    environment === "development"
-      ? `http://${hostname}:3000`
-      : `https://${hostname}`;
+    environment === "development" ? `http://${hostname}:3000` : `https://${hostname}`;
   const entryRetentionDays =
     overrides?.retentionPolicy?._tag === "Duration"
       ? overrides.retentionPolicy.days
@@ -114,12 +112,8 @@ export const defaultLetterchuteConfig = (
     entryRetentionDays,
     retentionPolicy,
     webSubLeaseSeconds: overrides?.webSubLeaseSeconds ?? 24 * 60 * 60,
-    webSubMaxSubscriptionsPerFeed:
-      overrides?.webSubMaxSubscriptionsPerFeed ?? 10,
-    blockedSenderDomains: overrides?.blockedSenderDomains ?? [
-      "blogtrottr.com",
-      "feedrabbit.com",
-    ],
+    webSubMaxSubscriptionsPerFeed: overrides?.webSubMaxSubscriptionsPerFeed ?? 10,
+    blockedSenderDomains: overrides?.blockedSenderDomains ?? ["blogtrottr.com", "feedrabbit.com"],
   };
 };
 
@@ -134,9 +128,7 @@ export const generatePublicId = (length = 32): string => {
   return out;
 };
 
-export const sanitizeFilename = (
-  filename: string | null | undefined,
-): string => {
+export const sanitizeFilename = (filename: string | null | undefined): string => {
   if (!filename || filename.trim() === "") return "untitled";
   const cleaned = filename.replaceAll(/[^A-Za-z0-9_.-]/g, "-").slice(0, 128);
   return cleaned === "." || cleaned === ".." ? "untitled" : cleaned;

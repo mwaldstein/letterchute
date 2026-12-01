@@ -776,17 +776,9 @@ export const CLIENT_SCRIPT = `
 })();
 `;
 
-export const renderDocument = <Model>(
-  rendered: HtmlServer.Rendered<Model>,
-): string => {
-  const htmlOpen =
-    rendered.htmlAttributes !== ""
-      ? `<html ${rendered.htmlAttributes}>`
-      : "<html>";
-  const bodyOpen =
-    rendered.bodyAttributes !== ""
-      ? `<body ${rendered.bodyAttributes}>`
-      : "<body>";
+export const renderDocument = <Model>(rendered: HtmlServer.Rendered<Model>): string => {
+  const htmlOpen = rendered.htmlAttributes !== "" ? `<html ${rendered.htmlAttributes}>` : "<html>";
+  const bodyOpen = rendered.bodyAttributes !== "" ? `<body ${rendered.bodyAttributes}>` : "<body>";
   const serializedState = HtmlServer.serializeState(rendered.state);
 
   return `<!doctype html>

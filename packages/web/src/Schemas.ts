@@ -1,17 +1,13 @@
 import { Schema } from "effect";
 
 export const RetentionPolicySchema = Schema.Union([
-  Schema.Struct({
-    _tag: Schema.Literal("Duration"),
+  Schema.TaggedStruct("Duration", {
     days: Schema.Number,
   }),
-  Schema.Struct({
-    _tag: Schema.Literal("Quantity"),
+  Schema.TaggedStruct("Quantity", {
     maxEntries: Schema.Number,
   }),
-  Schema.Struct({
-    _tag: Schema.Literal("All"),
-  }),
+  Schema.TaggedStruct("All", {}),
 ]);
 
 export const LetterchuteConfigSchema = Schema.Struct({

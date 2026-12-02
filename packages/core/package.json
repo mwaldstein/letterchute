@@ -9,7 +9,7 @@
     }
   },
   "dependencies": {
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "linkedom": "^0.18.14",
     "postal-mime": "^4.1.4"
   }

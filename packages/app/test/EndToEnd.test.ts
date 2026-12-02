@@ -20,7 +20,7 @@ import {
 import { NodeHttpServer } from "@effect/platform-node";
 import { ConfigProvider, Context, Effect, Exit, Layer, Scope } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
-import nodemailer from "nodemailer";
+import { createTransport } from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adoptLegacyKtnDatabase, loadAppConfig } from "../src/Config.js";
 import { makeLetterchuteServicesLayer } from "../src/Runtime.js";
@@ -113,7 +113,7 @@ describe("Letterchute full-stack end-to-end", () => {
     const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
     const pdfBytes = Buffer.from("%PDF-1.4\n%Letterchute test\n");
 
-    const transporter = nodemailer.createTransport({
+    const transporter = createTransport({
       host: "127.0.0.1",
       port: smtpPort,
       secure: false,
@@ -229,7 +229,7 @@ describe("Letterchute full-stack end-to-end", () => {
     const filesDir = path.join(tmpDir, "files");
     await fs.mkdir(filesDir, { recursive: true });
     const database = new DatabaseSync(path.join(tmpDir, "letterchute.db"));
-    const mail = nodemailer.createTransport({
+    const mail = createTransport({
       host: "127.0.0.1",
       port: smtpPort,
       ignoreTLS: true,
@@ -316,7 +316,7 @@ describe("Letterchute full-stack end-to-end", () => {
     ).toBe(401);
 
     const db = new DatabaseSync(path.join(tmpDir, "letterchute.db"));
-    const smtp = nodemailer.createTransport({ host: "127.0.0.1", port: smtpPort, ignoreTLS: true });
+    const smtp = createTransport({ host: "127.0.0.1", port: smtpPort, ignoreTLS: true });
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const today = new Date().toISOString().slice(0, 10);
     const count = (metric: string) =>

@@ -2,7 +2,7 @@
 
 **Turn email newsletters into clean Atom feeds — modular, Effect-TS native re-implementation of [Kill the Newsletter!](https://github.com/leafac/kill-the-newsletter).**
 
-Built on **Effect v4** (`effect@4.1.7`), `@effect/sql-sqlite-node`, `@effect/platform-node`, and **`@effect/ui`**.
+Built on **Effect v4** (`effect@4.2.0`), `@effect/sql-sqlite-node`, `@effect/platform-node`, and **`effect/ui`**.
 
 ## Key Improvements Over Upstream
 
@@ -11,7 +11,7 @@ Built on **Effect v4** (`effect@4.1.7`), `@effect/sql-sqlite-node`, `@effect/pla
 - **SSRF-Hardened WebSub Hub**: Validates callback URLs with DNS resolution + IPv4/IPv6 CIDR filtering (blocks loopback, RFC 1918, cloud metadata `169.254.169.254`, ULA, link-local), HMAC-SHA256 signing, and automatic HTTP `410` unsubscription.
 - **Native Feed Discovery**: Detects `<link rel="alternate" type="application/atom+xml">` in incoming newsletters and surfaces a notice in feed entries.
 - **HTTP Caching**: Weak `ETag` + `If-None-Match` (`304 Not Modified`) and `Cache-Control` headers on Atom feeds and immutable enclosures.
-- **Cutting-Edge UI**: Built with **`@effect/ui`** Elm-Architecture components and `HtmlServer.renderToHtml` SSR.
+- **Cutting-Edge UI**: Built with **`effect/ui`** Elm-Architecture components and `HtmlServer.renderToHtml` SSR.
 - **Decoupled Deployment**: HTTP and SMTP ports are configurable. Letterchute can run as an unprivileged user behind a reverse proxy.
 
 Letterchute intentionally requests newsletter open-tracking pixels from the
@@ -26,7 +26,7 @@ This behavior is enabled by default and can be turned off in each feed’s setti
 | `@letterchute/core`       | Domain schemas, errors, `FeedRepository` & `EnclosureStorage` ports, `EmailIngestor` (`postal-mime` + `linkedom`), `AtomRenderer`, SSRF-safe `WebSubHub`, and `Retention` |
 | `@letterchute/sql-sqlite` | `@effect/sql-sqlite-node` migrations, `SqliteFeedRepositoryLive`, and `LocalFsEnclosureStorage`                                                                           |
 | `@letterchute/smtp`       | `Layer.scoped` wrapper around `smtp-server` feeding `EmailIngestor`                                                                                                       |
-| `@letterchute/web`        | `@effect/ui` components + `HtmlServer.renderToHtml` SSR UI                                                                                                                |
+| `@letterchute/web`        | `effect/ui` components + `HtmlServer.renderToHtml` SSR UI                                                                                                                 |
 | `@letterchute/http`       | Effect `HttpRouter` routes (JSON API, Atom XML, CSP-hardened entry HTML, WebSub hub, `/files/*`, Web UI)                                                                  |
 | `@letterchute/app`        | Composition root (`Config`, `Layer` wiring, HTTP + SMTP + Retention fibers)                                                                                               |
 

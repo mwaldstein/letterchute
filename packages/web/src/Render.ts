@@ -1,5 +1,5 @@
 import type { LetterchuteConfig, Feed, FeedEntryWithEnclosures } from "@letterchute/core";
-import { HtmlServer } from "@effect/ui/html";
+import { HtmlServer } from "effect/ui/html";
 import { Effect } from "effect";
 import { FeedPage } from "./FeedPage.js";
 import { HomePage } from "./HomePage.js";

@@ -7,13 +7,13 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.7",
-    "@effect/sql-sqlite-node": "4.1.7",
+    "@effect/platform-node": "4.2.0",
+    "@effect/sql-sqlite-node": "4.2.0",
     "@letterchute/core": "workspace:*",
     "@letterchute/http": "workspace:*",
     "@letterchute/smtp": "workspace:*",
     "@letterchute/sql-sqlite": "workspace:*",
     "@letterchute/web": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "4.2.0"
   }
 }

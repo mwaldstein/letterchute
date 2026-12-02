@@ -22,7 +22,7 @@ import {
 } from "@letterchute/core";
 import { Context, Data, Effect, Exit, Layer, Option, Scope } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import nodemailer from "nodemailer";
+import { createTransport } from "nodemailer";
 import { describe, expect, it } from "vitest";
 import { makeSmtpServerLayer, SmtpServerService } from "../src/SmtpServer.js";
 
@@ -159,7 +159,7 @@ const makeTestLayer = (state: TestHarnessState) => {
 };
 
 const makeTransporter = (host: string, port: number) =>
-  nodemailer.createTransport({
+  createTransport({
     host,
     port,
     secure: false,

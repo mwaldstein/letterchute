@@ -1,6 +1,6 @@
 import { entryAlternateUrl, feedAtomUrl, feedEmailAddress } from "@letterchute/core";
-import { Head, UiSchema } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+import { Head, UiSchema } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 import { Schema } from "effect";
 import { formatTimestamp, renderPageShell, safeHttpUrl } from "./Html.js";
 import { LetterchuteConfigSchema, FeedEntryWithEnclosuresSchema, FeedSchema } from "./Schemas.js";

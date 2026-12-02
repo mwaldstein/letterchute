@@ -1,4 +1,4 @@
-import { HtmlServer } from "@effect/ui/html";
+import { HtmlServer } from "effect/ui/html";
 
 export const STYLES = `
 :root {

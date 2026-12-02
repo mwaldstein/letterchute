@@ -1,6 +1,6 @@
 import type { LetterchuteConfig } from "@letterchute/core";
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 export const escapeHtml = (value: string): string =>
   value

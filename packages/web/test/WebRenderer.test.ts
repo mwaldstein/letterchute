@@ -3,7 +3,7 @@ import {
   type Feed,
   type FeedEntryWithEnclosures,
 } from "@letterchute/core";
-import { Locator, Scene } from "@effect/ui/testing";
+import { Locator, Scene } from "effect/ui/testing";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import {

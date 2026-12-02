@@ -1,5 +1,5 @@
-import { Head, UiSchema, type View } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+import { Head, UiSchema, type View } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 import { Schema } from "effect";
 import { renderPageShell } from "./Html.js";
 import { LetterchuteConfigSchema } from "./Schemas.js";

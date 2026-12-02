@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@letterchute/core": "workspace:*",
-    "effect": "4.1.7",
-    "smtp-server": "^3.21.1"
+    "effect": "4.2.0",
+    "smtp-server": "^3.21.8"
   }
 }

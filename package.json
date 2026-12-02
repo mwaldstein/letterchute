@@ -19,15 +19,15 @@
   },
   "devDependencies": {
     "@effect/language-service": "^0.87.5",
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "@types/node": "^24.0.0",
-    "@types/nodemailer": "^6.4.17",
+    "@types/nodemailer": "^8.0.2",
     "@types/smtp-server": "^3.5.13",
-    "nodemailer": "^7.0.0",
+    "nodemailer": "^10.6.2",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.0"
+    "vitest": "^5.1.2"
   }
 }

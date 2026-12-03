@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-03)
+
+- Format `/status.xml` daily summaries and incident entries as structured HTML tables and paragraphs, hiding zero-count error and warning sections.
 - Record pre-certificate SMTP TLS client incompatibilities (such as unsupported protocol or cipher probes) as daily status activity instead of TLS warning incidents, include the remote client IP in SMTP TLS error logs, and deduplicate repeated error events from a single failed STARTTLS handshake.
 - Throttle repeated incompatible SMTP TLS probe bursts and excessive per-IP concurrent connections with temporary `421` responses, while never throttling client certificate alerts and automatically suspending TLS probe cooldowns when the active certificate is expired or nearing expiration.
+- Upgrade Effect to `4.2.0` and migrate `@letterchute/web` from the `@effect/ui` preview package to core `effect/ui`, eliminate nested `Effect.run*` calls outside the single `NodeRuntime.runMain` entrypoint, and add Effect v4 language-service diagnostics, `oxlint`, and `oxfmt` checks.
 
 ## 0.2.0 (2026-11-29)
 

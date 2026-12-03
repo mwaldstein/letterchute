@@ -1,6 +1,6 @@
 {
   "name": "letterchute",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Convert email newsletters into Atom feeds — modular, Effect-TS native re-implementation of Kill the Newsletter!",
   "license": "MIT",

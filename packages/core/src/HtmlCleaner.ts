@@ -23,7 +23,6 @@ const LAYOUT_CONTAINER_TAGS = new Set([
 
 const LAYOUT_HTML_ATTRS = [
   "width",
-  "align",
   "bgcolor",
   "cellpadding",
   "cellspacing",
@@ -227,6 +226,112 @@ const stripLayoutInlineStyles = (styleAttr: string): string => {
   return kept.join("; ");
 };
 
+type Alignment = "left" | "center" | "right" | "justify";
+
+const normalizeAlignment = (
+  raw: string | null | undefined,
+  isRtl: boolean,
+): Alignment | undefined => {
+  const value = raw
+    ?.toLowerCase()
+    .replace(/!important/g, "")
+    .trim()
+    .replace(/^-(?:webkit|moz)-/, "");
+  switch (value) {
+    case "left":
+    case "right":
+    case "center":
+    case "justify":
+      return value;
+    case "middle":
+      return "center";
+    case "start":
+      return isRtl ? "right" : "left";
+    case "end":
+      return isRtl ? "left" : "right";
+    default:
+      return undefined;
+  }
+};
+
+const getCssAlignment = (el: MinimalElement, isRtl: boolean): Alignment | undefined =>
+  normalizeAlignment(
+    getStyleValue(parseStyleDeclarations(el.getAttribute("style") ?? ""), "text-align"),
+    isRtl,
+  );
+
+/**
+ * Makes text alignment explicit as `align` attributes before layout tables are unwrapped.
+ *
+ * Browsers reset alignment from `<center>` and `align` at each nested `<table>`, but let CSS
+ * `text-align` inherit through it. Unwrapping a table removes that reset, so a cell whose table
+ * blocked an outer alignment needs its own `align`. Attributes are used because common feed
+ * readers (e.g. FreshRSS) drop inline styles but keep `align`.
+ *
+ * Returns the alignment to place on the replacement `<div>` for each layout table cell.
+ */
+const resolveCellAlignments = (
+  root: MinimalElement,
+  semanticTables: ReadonlySet<MinimalElement>,
+): ReadonlyMap<MinimalElement, Alignment> => {
+  const cellAlignments = new Map<MinimalElement, Alignment>();
+
+  const visit = (
+    node: MinimalElement,
+    // Set only while the inherited alignment is one that a nested table would reset
+    resettable: Alignment | undefined,
+    // Alignment established by the enclosing table, tbody, or tr
+    tableAlignment: Alignment | undefined,
+    parentIsRtl: boolean,
+  ): void => {
+    for (const child of node.childNodes) {
+      if (child.nodeType !== 1) continue;
+      const el = child as MinimalElement;
+      const tag = el.tagName.toUpperCase();
+      const dir = el.getAttribute("dir")?.toLowerCase();
+      const isRtl = dir === "rtl" || (dir !== "ltr" && parentIsRtl);
+      const css = getCssAlignment(el, isRtl);
+
+      if (tag === "TABLE") {
+        if (semanticTables.has(el)) continue;
+        const reset = resettable === undefined ? undefined : isRtl ? "right" : "left";
+        // On a table, `align` positions the table itself; left/right would float it
+        if (normalizeAlignment(el.getAttribute("align"), isRtl) !== "center") {
+          el.removeAttribute("align");
+        }
+        visit(el, undefined, css ?? reset, isRtl);
+        continue;
+      }
+
+      const isContainer = LAYOUT_CONTAINER_TAGS.has(tag);
+      const legacy =
+        tag === "CENTER"
+          ? "center"
+          : isContainer
+            ? normalizeAlignment(el.getAttribute("align"), isRtl)
+            : undefined;
+      const own = css ?? legacy;
+      if (isContainer && own !== undefined) {
+        el.setAttribute("align", own);
+      }
+
+      const nextResettable = css !== undefined ? undefined : (legacy ?? resettable);
+      if (tag === "TBODY" || tag === "TR") {
+        visit(el, nextResettable, own ?? tableAlignment, isRtl);
+        continue;
+      }
+      if (tag === "TD") {
+        const alignment = own ?? tableAlignment;
+        if (alignment !== undefined) cellAlignments.set(el, alignment);
+      }
+      visit(el, nextResettable, undefined, isRtl);
+    }
+  };
+
+  visit(root, undefined, undefined, root.getAttribute("dir")?.toLowerCase() === "rtl");
+  return cellAlignments;
+};
+
 const isSemanticDataTable = (table: MinimalElement): boolean =>
   table.querySelector("th, thead, caption, tfoot") !== null;
 
@@ -325,6 +430,8 @@ export const stripEmailWrapperFormatting = (html: string): string => {
     return false;
   };
 
+  const cellAlignments = resolveCellAlignments(root, semanticTables);
+
   // 5. Strip fixed-width & email-client layout attributes/styles from non-data layout containers
   for (const el of Array.from(
     root.querySelectorAll("table, tbody, tfoot, tr, td, div, center, figure"),
@@ -377,6 +484,10 @@ export const stripEmailWrapperFormatting = (html: string): string => {
       const cellStyle = cell.getAttribute("style");
       if (cellStyle) {
         div.setAttribute("style", cellStyle);
+      }
+      const alignment = cellAlignments.get(cell);
+      if (alignment !== undefined) {
+        div.setAttribute("align", alignment);
       }
       for (const child of Array.from(cell.childNodes)) {
         div.appendChild?.(child);

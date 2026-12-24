@@ -78,6 +78,54 @@ describe("HtmlCleaner", () => {
       expect(cleaned).toContain("<td>Right column</td>");
     });
 
+    it("does not let an outer <center> wrapper center left-aligned body text", () => {
+      const cleaned = stripEmailWrapperFormatting(
+        `<center><table align="center" width="100%"><tr><td align="center"><table width="600"><tr><td valign="top"><p>Body</p></td></tr></table></td></tr></table></center>`,
+      );
+      expect(cleaned).toBe(
+        `<center align="center"><div align="center"><div align="left"><p>Body</p></div></div></center>`,
+      );
+    });
+
+    it("keeps alignment declared on cells, rows, and tables when unwrapping", () => {
+      const unwrap = (table: string) => stripEmailWrapperFormatting(table);
+      expect(unwrap(`<table><tr><td align="center">A</td></tr></table>`)).toBe(
+        `<div align="center">A</div>`,
+      );
+      expect(unwrap(`<table><tr align="right"><td>A</td></tr></table>`)).toBe(
+        `<div align="right">A</div>`,
+      );
+      expect(unwrap(`<table style="text-align:center"><tr><td>A</td></tr></table>`)).toBe(
+        `<div align="center">A</div>`,
+      );
+      expect(
+        unwrap(`<table><tr><td align="center" style="text-align:left">A</td></tr></table>`),
+      ).toBe(`<div align="left" style="text-align: left">A</div>`);
+    });
+
+    it("lets CSS text-align inherit through nested layout tables", () => {
+      const cleaned = stripEmailWrapperFormatting(
+        `<div style="text-align:center"><table><tr><td>A</td></tr></table></div>`,
+      );
+      expect(cleaned).toBe(`<div align="center" style="text-align: center"><div>A</div></div>`);
+    });
+
+    it("restores the right-aligned default for RTL content", () => {
+      const cleaned = stripEmailWrapperFormatting(
+        `<div dir="rtl"><center><table><tr><td>A</td></tr></table></center></div>`,
+      );
+      expect(cleaned).toContain(`<div align="right">A</div>`);
+    });
+
+    it("keeps cell alignment and centering on multi-column tables without floating them", () => {
+      const cleaned = stripEmailWrapperFormatting(
+        `<table align="center"><tr><td align="right">A</td><td>B</td></tr></table><table align="left"><tr><td>C</td><td>D</td></tr></table>`,
+      );
+      expect(cleaned).toContain(`<table align="center">`);
+      expect(cleaned).toContain(`<td align="right">A</td>`);
+      expect(cleaned).not.toContain(`align="left"`);
+    });
+
     it("handles duplicate <head> tags (e.g. Beehiiv newsletters) without losing body content", () => {
       const beehiivHtml = `<!DOCTYPE html><html><head></head><head><style>body{width:600px}</style></head><body><table width="600"><tr><td><p>Beehiiv content</p><img src="https://93.184.216.34/open.gif" width="1" height="1" /></td></tr></table></body></html>`;
       const cleaned = stripEmailWrapperFormatting(beehiivHtml);

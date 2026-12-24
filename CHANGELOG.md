@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 (2026-12-24)
+
 - Preserve text alignment when stripping email wrapper formatting, so outer centering no longer applies to left-aligned body text and intentionally aligned cells stay aligned, including in readers such as FreshRSS that drop inline styles. Existing entries keep their stored HTML.
 
 ## 0.3.0 (2026-12-03)
